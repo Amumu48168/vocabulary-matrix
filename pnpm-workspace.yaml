@@ -1,0 +1,11 @@
+packages:
+  - '.'
+
+nodeLinker: hoisted
+storeDir: .pnpm-store
+
+# 原型依赖中仅 esbuild / vue-demi 带有安装脚本：
+# - esbuild 使用官方平台二进制包（@esbuild/win32-x64），无需脚本；
+# - vue-demi 在 Vue 3 下无需安装脚本。
+# 在受限环境下跳过安装脚本可避免 pnpm 因脚本审批返回非零退出码。
+ignoreScripts: true
