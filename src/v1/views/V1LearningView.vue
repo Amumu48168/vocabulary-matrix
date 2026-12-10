@@ -1,0 +1,306 @@
+<template>
+  <section class="v1-page v1-learning-page">
+    <header class="v1-page-head">
+      <div>
+        <h1>学习中心</h1>
+        <p>配置新词、到期复习或自由学习；同一时间只保留一个活动会话。</p>
+      </div>
+      <div class="v1-page-actions">
+        <RouterLink class="v1-button v1-button--ghost" to="/v1/learning/stats">学习统计</RouterLink>
+        <RouterLink class="v1-button v1-button--ghost" to="/v1/learning/history">学习历史</RouterLink>
+      </div>
+    </header>
+
+    <nav class="v1-learning-tabs" aria-label="学习中心分区">
+      <RouterLink to="/v1/learning" class="active">学习</RouterLink>
+      <RouterLink to="/v1/learning/stats">统计</RouterLink>
+      <RouterLink to="/v1/learning/history">历史</RouterLink>
+    </nav>
+
+    <article v-if="activeSession" class="v1-active-session-card">
+      <div>
+        <div class="v1-page-kicker">进行中的模拟会话</div>
+        <h2>{{ modeLabel(activeSession.mode) }} · {{ activeSession.notebookNameSnapshot || '全部个人词库' }}</h2>
+        <p>
+          队列 {{ activeSession.queue.length }} 个词汇 · 已反馈 {{ Object.keys(activeSession.results).length }} 个 ·
+          开始于 {{ formatDateTime(activeSession.startedAt) }}
+        </p>
+        <p class="v1-mock-note">单账户单活动会话；刷新或跨页面会恢复原固定队列。</p>
+      </div>
+      <div class="v1-page-actions">
+        <button type="button" class="v1-button v1-button--primary" @click="continueActive">继续学习</button>
+        <button type="button" class="v1-button v1-button--danger-ghost" @click="endActive">提前结束</button>
+      </div>
+    </article>
+
+    <section v-else class="v1-learning-layout">
+      <div class="v1-learning-config">
+        <div class="v1-learning-section-head">
+          <h2>选择学习模式</h2>
+          <span>{{ availableTotal }} 个可学习词汇</span>
+        </div>
+        <div class="v1-learning-modes">
+          <button
+            v-for="item in modes"
+            :key="item.value"
+            type="button"
+            class="v1-learning-mode"
+            :class="{ active: mode === item.value }"
+            @click="mode = item.value"
+          >
+            <strong>{{ item.label }}</strong>
+            <span>{{ item.description }}</span>
+            <em>{{ availableCountFor(item.value) }} 个可用</em>
+          </button>
+        </div>
+
+        <div class="v1-learning-section-head"><h2>学习范围</h2></div>
+        <div class="v1-learning-scope">
+          <label class="v1-inline-check">
+            <input v-model="scope" type="radio" value="all" />
+            全部个人词库
+          </label>
+          <label class="v1-inline-check">
+            <input v-model="scope" type="radio" value="notebook" />
+            指定笔记本
+          </label>
+          <select v-if="scope === 'notebook'" v-model="notebookId">
+            <option value="">请选择有效笔记本</option>
+            <option v-for="notebook in library.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
+          </select>
+        </div>
+
+        <div class="v1-learning-section-head"><h2>本次数量</h2><span>按实际可用数限制</span></div>
+        <div class="v1-learning-quantity">
+          <button
+            v-for="option in quantityOptions"
+            :key="option.value"
+            type="button"
+            class="v1-quantity-chip"
+            :class="{ active: quantity === option.value }"
+            @click="selectQuantity(option.value)"
+          >{{ option.label }}</button>
+          <label v-if="quantity === 'custom'" class="v1-inline-check">
+            自定义
+            <input v-model.number="customQuantity" type="number" min="1" step="1" class="v1-custom-quantity" />
+          </label>
+        </div>
+        <p class="v1-learning-limits">
+          实际可用 {{ availableForSelection }} 个；数量选择与默认偏好分离。
+        </p>
+
+        <div v-if="startError || unavailableReason" class="v1-learning-error">
+          <strong>{{ startError || unavailableReason }}</strong>
+          <button type="button" class="v1-text-button" @click="router.push('/v1/vocabulary')">去个人词库补充释义 / 返回词库</button>
+        </div>
+        <button type="button" class="v1-button v1-button--primary v1-learning-start" :disabled="!canStart" @click="start">
+          开始学习（模拟）
+        </button>
+        <p v-if="!activeSession" class="v1-mock-note">
+          队列在开始时固定；刷新后恢复。未结束的旧会话可继续或提前结束，不会自动过期。
+        </p>
+      </div>
+
+      <aside class="v1-learning-side">
+        <section class="v1-learning-panel">
+          <h2>每日目标</h2>
+          <label class="v1-inline-check">
+            <input v-model="goalEnabled" type="checkbox" @change="saveGoal" />
+            启用每日目标
+          </label>
+          <label class="v1-form-row">
+            <span>目标词汇数</span>
+            <input v-model.number="goalCount" type="number" min="1" max="999" @change="saveGoal" />
+          </label>
+          <p>默认 20 个不同词汇；同日去重，停用只隐藏进度，不停止记录。</p>
+          <p class="v1-goal-progress">今日 {{ goalProgress.actual }} / {{ goalProgress.goal }} 个不同词汇</p>
+        </section>
+        <section class="v1-learning-panel">
+          <h2>学习偏好</h2>
+          <label class="v1-form-row"><span>默认数量</span>
+            <select v-model.number="defaultQuantity" @change="saveDefaultQuantity">
+              <option v-for="value in [10, 20, 50, 100]" :key="value" :value="value">{{ value }}</option>
+            </select>
+          </label>
+          <label class="v1-inline-check">
+            <input v-model="autoPlay" type="checkbox" @change="saveAutoPlay" />
+            自动播放发音（模拟）
+          </label>
+          <p class="v1-mock-note">美式英语 · 正常速度 1.0x；无真实音频服务，不伪造播放成功。</p>
+        </section>
+        <section class="v1-learning-panel">
+          <h2>当前学习状态</h2>
+          <p>累计有效反馈 {{ stats.feedbackCount }} 次</p>
+          <p>已反馈不同词汇 {{ stats.distinctWords }} 个</p>
+          <p>当前连续 {{ stats.currentStreak }} 天 · 最长 {{ stats.longestStreak }} 天</p>
+          <RouterLink class="v1-text-button" to="/v1/learning/stats">查看完整统计 →</RouterLink>
+        </section>
+      </aside>
+    </section>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useV1LibraryStore } from '@/v1/stores/library'
+import { useV1LearningStore } from '@/v1/stores/learning'
+import type { V1LearningMode } from '@/v1/learning/types'
+
+const library = useV1LibraryStore()
+const learning = useV1LearningStore()
+const route = useRoute()
+const router = useRouter()
+
+const modes: Array<{ value: V1LearningMode; label: string; description: string }> = [
+  { value: 'new', label: '新词学习', description: '从未有有效反馈的合格词汇；随机顺序' },
+  { value: 'due', label: '到期复习', description: '到期且未掌握；最长逾期优先' },
+  { value: 'free', label: '自由学习', description: '全部合格词汇；包含已掌握' },
+]
+const quantityOptions: Array<{ value: number | 'all' | 'custom'; label: string }> = [
+  { value: 10, label: '10' },
+  { value: 20, label: '20（默认）' },
+  { value: 50, label: '50' },
+  { value: 100, label: '100' },
+  { value: 'all', label: '全部' },
+  { value: 'custom', label: '自定义' },
+]
+
+const mode = ref<V1LearningMode>('new')
+const scope = ref<'all' | 'notebook'>('all')
+const notebookId = ref('')
+const quantity = ref<number | 'all' | 'custom'>(20)
+const customQuantity = ref(10)
+const startError = ref('')
+const goalEnabled = ref(true)
+const goalCount = ref(20)
+const defaultQuantity = ref(20)
+const autoPlay = ref(false)
+
+const activeSession = computed(() => learning.activeSession)
+const goalProgress = computed(() => learning.goalProgress)
+const stats = computed(() => learning.stats)
+
+const quantityValue = computed<number | 'all'>(() => {
+  if (quantity.value === 'custom') return Number(customQuantity.value) > 0 ? Number(customQuantity.value) : 1
+  return quantity.value
+})
+
+function scopeNotebook(): string | null {
+  return scope.value === 'notebook' && notebookId.value ? notebookId.value : null
+}
+
+function availableCountFor(nextMode: V1LearningMode): number {
+  return learning.availableCount(nextMode, scopeNotebook())
+}
+
+const availableTotal = computed(() => availableCountFor('free'))
+const availableForSelection = computed(() => learning.availableCount(mode.value, scopeNotebook()))
+const canStart = computed(() => availableForSelection.value > 0 && !activeSession.value)
+const unavailableReason = computed(() => {
+  if (activeSession.value || availableForSelection.value > 0) return ''
+  if (scope.value === 'notebook' && !notebookId.value) return '请选择一个有效笔记本'
+  return learning.noEligibleReason(mode.value, scopeNotebook())
+})
+
+function selectQuantity(value: number | 'all' | 'custom'): void {
+  quantity.value = value
+}
+
+function modeLabel(value: V1LearningMode): string {
+  return modes.find((item) => item.value === value)?.label ?? value
+}
+
+function formatDateTime(value: string): string {
+  return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: learning.preferences.timezone }).format(new Date(value))
+}
+
+function hydrateSettings(): void {
+  const prefs = learning.preferences
+  defaultQuantity.value = prefs.defaultQuantity
+  quantity.value = prefs.defaultQuantity
+  goalEnabled.value = prefs.dailyGoalEnabled
+  goalCount.value = prefs.dailyGoal
+  autoPlay.value = prefs.autoPlay
+  const queryNotebook = typeof route.query.notebookId === 'string' ? route.query.notebookId : ''
+  if (queryNotebook && library.getNotebook(queryNotebook) && !library.getNotebook(queryNotebook)?.deletedAt) {
+    scope.value = 'notebook'
+    notebookId.value = queryNotebook
+  }
+}
+
+function saveGoal(): void {
+  learning.updatePreferences({
+    dailyGoalEnabled: goalEnabled.value,
+    dailyGoal: Math.max(1, Math.floor(Number(goalCount.value) || 20)),
+  })
+  ElMessage.success('每日目标已保存（模拟）')
+}
+
+function saveDefaultQuantity(): void {
+  learning.updatePreferences({ defaultQuantity: defaultQuantity.value })
+}
+
+function saveAutoPlay(): void {
+  learning.updatePreferences({ autoPlay: autoPlay.value })
+}
+
+function start(): void {
+  startError.value = ''
+  if (scope.value === 'notebook' && !notebookId.value) {
+    startError.value = '请选择一个有效笔记本'
+    return
+  }
+  if (scope.value === 'notebook') {
+    const notebook = library.getNotebook(notebookId.value)
+    if (!notebook || notebook.deletedAt) {
+      startError.value = '指定笔记本已失效或已删除'
+      return
+    }
+  }
+  const result = learning.startSession({
+    mode: mode.value,
+    notebookId: scopeNotebook(),
+    quantity: quantityValue.value,
+    seed: 20261210,
+  })
+  if (result.status === 'started') {
+    void router.push(`/v1/learning/session/${result.session.id}`)
+    return
+  }
+  if (result.status === 'active-exists') {
+    startError.value = '已有未结束会话，请先继续或提前结束'
+    return
+  }
+  startError.value = result.reason
+}
+
+function continueActive(): void {
+  if (activeSession.value) void router.push(`/v1/learning/session/${activeSession.value.id}`)
+}
+
+async function endActive(): Promise<void> {
+  if (!activeSession.value) return
+  try {
+    await ElMessageBox.confirm('提前结束会保留已产生的有效记录，剩余卡片不可继续。确认结束？', '结束会话', {
+      type: 'warning',
+      confirmButtonText: '提前结束',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  learning.endSession(activeSession.value.id, 'ended-by-user')
+  ElMessage.success('会话已提前结束')
+}
+
+watch([mode, scope, notebookId], () => {
+  startError.value = ''
+})
+
+onMounted(() => {
+  learning.initialize()
+  hydrateSettings()
+})
+</script>

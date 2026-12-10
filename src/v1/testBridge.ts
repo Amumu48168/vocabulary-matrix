@@ -1,0 +1,34 @@
+import type { Pinia } from 'pinia'
+import { useV1LibraryStore } from '@/v1/stores/library'
+import { useV1LearningStore } from '@/v1/stores/learning'
+import * as learningRules from '@/v1/learning/rules'
+import { dayKey, splitIntervalByDay } from '@/v1/learning/time'
+
+export interface V1TestBridge {
+  pinia: Pinia
+  library: ReturnType<typeof useV1LibraryStore>
+  learning: ReturnType<typeof useV1LearningStore>
+  rules: typeof learningRules
+  time: { dayKey: typeof dayKey; splitIntervalByDay: typeof splitIntervalByDay }
+}
+
+declare global {
+  interface Window {
+    __VM_V1_TEST__?: V1TestBridge
+  }
+}
+
+/**
+ * 仅开发环境暴露的测试桥，用于直接调用共享 store 的防御分支和确定性学习规则。
+ * 生产构建不安装。
+ */
+export function installV1TestBridge(pinia: Pinia): void {
+  if (!import.meta.env.DEV) return
+  window.__VM_V1_TEST__ = {
+    pinia,
+    library: useV1LibraryStore(pinia),
+    learning: useV1LearningStore(pinia),
+    rules: learningRules,
+    time: { dayKey, splitIntervalByDay },
+  }
+}

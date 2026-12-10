@@ -211,7 +211,7 @@ async function main() {
   await client.send('Network.enable')
   await client.send('Network.setCacheDisabled', { cacheDisabled: true })
   await navigate(`/v1/vocabulary?d2=${Date.now()}`)
-  await evaluate(`localStorage.removeItem('vm-v1-preferences-v1')`)
+  await evaluate(`localStorage.removeItem('vm-v1-preferences-v1'); localStorage.removeItem('vm-v1-library-v1'); localStorage.removeItem('vm-v1-learning-v1')`)
   await navigate(`/v1/vocabulary?d2=${Date.now() + 1}`)
 
   // D1 regression fixes

@@ -187,6 +187,14 @@ function addWordToNotebook(wordId: string): void {
     ElMessage.info('该词汇已经在这个笔记本中')
     return
   }
+  if (result.result === 'invalid-word') {
+    ElMessage.error('词汇已失效，未写入关联')
+    return
+  }
+  if (result.result === 'invalid-target') {
+    ElMessage.error('笔记本已失效，未写入关联')
+    return
+  }
   ElMessage.success('已添加关联（模拟）')
   addDialogOpen.value = false
 }
@@ -216,7 +224,8 @@ async function removeLink(wordId: string): Promise<void> {
 }
 
 function startLearning(): void {
-  ElMessage.info('学习中心将在 D3 实现；当前不伪造学习成功。')
+  if (!notebook.value) return
+  void router.push({ path: '/v1/learning', query: { notebookId: notebook.value.id } })
 }
 
 async function deleteNotebook(): Promise<void> {

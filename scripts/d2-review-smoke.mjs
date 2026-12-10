@@ -194,6 +194,8 @@ async function main() {
 
   await viewport(1440, 900, false)
   await navigate('/v1/vocabulary')
+  await evaluate(`localStorage.removeItem('vm-v1-library-v1'); localStorage.removeItem('vm-v1-learning-v1')`)
+  await navigate('/v1/vocabulary')
 
   // ---------- 1. 系统释义保护与展开目标 ----------
   await openWord('ambiguous')

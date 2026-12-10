@@ -166,6 +166,13 @@ export interface V1NotebookWord {
   addedAt: string
 }
 
+export type V1RestoreChildResult =
+  | 'restored'
+  | 'parent-missing'
+  | 'parent-deleted'
+  | 'child-missing'
+  | 'child-active'
+
 export interface V1ChildItem {
   id: string
   kind: 'definition' | 'phrase' | 'example' | 'note' | 'pronunciation'

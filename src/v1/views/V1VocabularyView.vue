@@ -190,7 +190,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import { V1_PROFICIENCY_META } from '@/v1/proficiency'
@@ -213,6 +213,7 @@ import V1WordDetailDrawer from '@/v1/components/vocabulary/V1WordDetailDrawer.vu
 
 const PAGE_SIZE = 50
 const store = useV1LibraryStore()
+const route = useRoute()
 const router = useRouter()
 
 const query = ref('')
@@ -413,6 +414,12 @@ function evaluateBatchItem(id: string, target: string, targetInvalid: boolean): 
   if (outcome.result === 'added') {
     return { id, term, status: 'success', reason: '已写入模拟关联' }
   }
+  if (outcome.result === 'invalid-word') {
+    return { id, term, status: 'failure', reason: '词汇已失效，未写入' }
+  }
+  if (outcome.result === 'invalid-target') {
+    return { id, term, status: 'failure', reason: '目标笔记本已失效，未写入' }
+  }
   return { id, term, status: 'skipped', reason: '已存在关联，跳过重复写入' }
 }
 
@@ -499,7 +506,22 @@ function handleWordChanged(): void {
   void loadPage()
 }
 
-onMounted(() => {
-  void loadPage()
+function openWordFromQuery(): void {
+  const wordId = typeof route.query.wordId === 'string' ? route.query.wordId : ''
+  const word = wordId ? store.getWord(wordId) : undefined
+  if (word && !word.deletedAt) {
+    activeWordId.value = word.id
+    drawerOpen.value = true
+  }
+}
+
+onMounted(async () => {
+  await loadPage()
+  openWordFromQuery()
 })
+
+watch(
+  () => route.query.wordId,
+  () => openWordFromQuery(),
+)
 </script>

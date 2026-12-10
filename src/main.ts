@@ -8,14 +8,19 @@ import 'element-plus/theme-chalk/dark/css-vars.css'
 import App from './App.vue'
 import router from './router'
 import { initTheme } from './composables/useTheme'
+import { installV1TestBridge } from './v1/testBridge'
+import { useV1LearningStore } from './v1/stores/learning'
 import './styles/index.css'
 import './v1/styles/index.css'
 
 initTheme()
 
 const app = createApp(App)
+const pinia = createPinia()
 
-app.use(createPinia())
+app.use(pinia)
+useV1LearningStore(pinia).initialize()
+installV1TestBridge(pinia)
 app.use(router)
 app.use(ElementPlus, { locale: zhCn })
 

@@ -197,7 +197,7 @@ async function main() {
 
   await viewport(1440, 900, false)
   await navigate('/v1/vocabulary')
-  await evaluate(`localStorage.removeItem('vm-v1-preferences-v1')`)
+  await evaluate(`localStorage.removeItem('vm-v1-preferences-v1'); localStorage.removeItem('vm-v1-library-v1'); localStorage.removeItem('vm-v1-learning-v1')`)
   await navigate('/v1/vocabulary')
 
   // ---------- D1-AC-01 六项导航 / 折叠 / 持久化 ----------

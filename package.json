@@ -16,7 +16,10 @@
     "d1:contrast": "node scripts/d1-contrast.mjs",
     "d2:smoke": "node scripts/d2-smoke.mjs",
     "d2:screenshots": "node scripts/capture-d2-screenshots.mjs",
-    "d2:review": "node scripts/d2-review-smoke.mjs"
+    "d2:review": "node scripts/d2-review-smoke.mjs",
+    "d3:rules": "node scripts/d3-rules-test.mjs",
+    "d3:smoke": "node scripts/d3-smoke.mjs",
+    "d3:screenshots": "node scripts/capture-d3-screenshots.mjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",

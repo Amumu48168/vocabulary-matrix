@@ -246,7 +246,7 @@
 
     <el-dialog v-model="pronunciationDialog" title="添加模拟发音" width="500px" class="v1-dialog">
       <p class="v1-dialog-hint">不接入真实音频服务；条目只保存描述，不伪造音标。</p>
-      <label class="v1-form-row"><span>标签</span><input v-model="pronunciationDraft" placeholder="例如：模拟英式发音（无音频）" /></label>
+      <label class="v1-form-row"><span>标签</span><input v-model="pronunciationDraft" placeholder="例如：模拟美式发音（正常速度 1.0x，无音频）" /></label>
       <template #footer>
         <button type="button" class="v1-button v1-button--ghost" @click="pronunciationDialog = false">取消</button>
         <button type="button" class="v1-button v1-button--primary" @click="savePronunciation">保存（模拟）</button>
@@ -527,7 +527,18 @@ function restoreChildItem(item: V1ChildItem): void {
     ElMessage.warning('父级词汇已失效，不能恢复子内容')
     return
   }
-  store.restoreChild(word.value.id, item.kind, item.id)
+  const result = store.restoreChild(word.value.id, item.kind, item.id)
+  if (result.result === 'restored') {
+    ElMessage.success('子内容已恢复（模拟）')
+  } else if (result.result === 'parent-deleted') {
+    ElMessage.warning('父级词汇已删除，不能恢复子内容')
+  } else if (result.result === 'parent-missing') {
+    ElMessage.error('父级词汇不存在，不能恢复子内容')
+  } else if (result.result === 'child-missing') {
+    ElMessage.error('子内容不存在，不能恢复')
+  } else if (result.result === 'child-active') {
+    ElMessage.info('子内容已经是有效状态')
+  }
   emit('changed')
 }
 

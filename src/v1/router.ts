@@ -55,13 +55,26 @@ export const v1Routes: RouteRecordRaw = {
     {
       path: 'learning',
       name: 'v1-learning',
-      component: () => import('@/v1/views/V1PlaceholderView.vue'),
+      component: () => import('@/v1/views/V1LearningView.vue'),
       meta: { title: '学习中心' },
-      props: {
-        title: '学习中心',
-        batch: 'D3',
-        description: '学习配置、卡片会话、统计与历史将在 D3 深化。',
-      },
+    },
+    {
+      path: 'learning/session/:sessionId',
+      name: 'v1-learning-session',
+      component: () => import('@/v1/views/V1LearningSessionView.vue'),
+      meta: { title: '学习会话' },
+    },
+    {
+      path: 'learning/stats',
+      name: 'v1-learning-stats',
+      component: () => import('@/v1/views/V1LearningStatsView.vue'),
+      meta: { title: '学习统计' },
+    },
+    {
+      path: 'learning/history',
+      name: 'v1-learning-history',
+      component: () => import('@/v1/views/V1LearningHistoryView.vue'),
+      meta: { title: '学习历史' },
     },
     {
       path: 'documents',

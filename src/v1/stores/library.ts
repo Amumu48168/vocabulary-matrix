@@ -1,6 +1,12 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { V1_NOTEBOOKS, V1_VOCABULARY_SEED } from '@/v1/data/vocabulary.mock'
+import {
+  emitWordPermanentlyDeleted,
+  emitWordRestored,
+  emitWordSoftDeleted,
+} from '@/v1/learning/lifecycle'
+import { scoreToProficiency } from '@/v1/learning/rules'
 import type {
   V1ChildItem,
   V1Definition,
@@ -11,6 +17,7 @@ import type {
   V1NotebookWord,
   V1Phrase,
   V1Pronunciation,
+  V1RestoreChildResult,
   V1VocabularyRow,
   V1Word,
   V1WordSource,
@@ -19,6 +26,8 @@ import type {
 const NOW = new Date('2026-12-10T10:00:00+08:00')
 const NOTEBOOK_COLORS = ['#DBEAFE', '#DCFCE7', '#FEF3C7', '#FCE7F3', '#E0E7FF']
 const NOTEBOOK_ICONS = ['Collection', 'Notebook', 'Reading', 'Document', 'FolderOpened']
+const LIBRARY_STORAGE_KEY = 'vm-v1-library-v1'
+const LIBRARY_STORAGE_VERSION = 1
 
 function isoDaysAgo(days: number): string {
   const date = new Date(NOW)
@@ -51,6 +60,43 @@ function seedNotebooks(): V1Notebook[] {
       deletedAt: null,
     }
   })
+}
+
+function seedAllNotebooks(): V1Notebook[] {
+  return [
+    ...seedNotebooks(),
+    {
+      id: 'v1-trash-nb-1',
+      name: '旧版讲义生词',
+      description: '已删除的演示笔记本。',
+      color: '#F1F5F9',
+      icon: 'FolderOpened',
+      wordOrder: [],
+      createdAt: isoDaysAgo(40),
+      updatedAt: isoDaysAgo(6),
+      deletedAt: isoDaysAgo(2),
+    },
+  ]
+}
+
+interface V1LibraryDiskState {
+  version: number
+  words: V1Word[]
+  notebooks: V1Notebook[]
+}
+
+function readLibraryDisk(): V1LibraryDiskState | null {
+  try {
+    const raw = localStorage.getItem(LIBRARY_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as V1LibraryDiskState
+    if (!parsed || parsed.version !== LIBRARY_STORAGE_VERSION || !Array.isArray(parsed.words) || !Array.isArray(parsed.notebooks)) {
+      return null
+    }
+    return parsed
+  } catch {
+    return null
+  }
 }
 
 function seedWords(): V1Word[] {
@@ -102,8 +148,8 @@ function seedWords(): V1Word[] {
         ? [
             {
               id: `v1-pron-${row.id}-1`,
-              label: '模拟英式发音',
-              source: '模拟语音资源（无真实音频）',
+              label: '模拟美式发音',
+              source: '美式英语 · 正常速度 1.0x · 模拟语音资源（无真实音频）',
               deletedAt: null,
             },
           ]
@@ -205,25 +251,35 @@ function seedWords(): V1Word[] {
 }
 
 export const useV1LibraryStore = defineStore('v1-library', () => {
-  const words = ref<V1Word[]>(seedWords())
-  const notebooks = ref<V1Notebook[]>([
-    ...seedNotebooks(),
-    {
-      id: 'v1-trash-nb-1',
-      name: '旧版讲义生词',
-      description: '已删除的演示笔记本。',
-      color: '#F1F5F9',
-      icon: 'FolderOpened',
-      wordOrder: [],
-      createdAt: isoDaysAgo(40),
-      updatedAt: isoDaysAgo(6),
-      deletedAt: isoDaysAgo(2),
-    },
-  ])
+  const disk = readLibraryDisk()
+  const words = ref<V1Word[]>(disk?.words ?? seedWords())
+  const notebooks = ref<V1Notebook[]>(disk?.notebooks ?? seedAllNotebooks())
   const version = ref(0)
+
+  function persist(): void {
+    try {
+      localStorage.setItem(
+        LIBRARY_STORAGE_KEY,
+        JSON.stringify({
+          version: LIBRARY_STORAGE_VERSION,
+          words: words.value,
+          notebooks: notebooks.value,
+        } satisfies V1LibraryDiskState),
+      )
+    } catch {
+      // 浏览器存储不可用时保留内存状态，不伪造持久化成功。
+    }
+  }
 
   function bump(): void {
     version.value += 1
+    persist()
+  }
+
+  function resetSeed(): void {
+    words.value = seedWords()
+    notebooks.value = seedAllNotebooks()
+    bump()
   }
 
   const activeWords = computed(() => words.value.filter((word) => !word.deletedAt))
@@ -409,7 +465,11 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
 
   function softDeleteWord(wordId: string): void {
     const word = getWord(wordId)
-    if (word) word.deletedAt = nowIso()
+    if (word && !word.deletedAt) {
+      const at = nowIso()
+      word.deletedAt = at
+      emitWordSoftDeleted(word.id, at)
+    }
     bump()
   }
 
@@ -420,7 +480,9 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
       (candidate) => candidate.id !== wordId && normalizedTerm(candidate.term) === normalizedTerm(word.term),
     )
     if (conflict) return { result: 'conflict', conflictId: conflict.id }
+    const at = nowIso()
     word.deletedAt = null
+    emitWordRestored(word.id, at)
     bump()
     return { result: 'restored' }
   }
@@ -430,6 +492,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     if (!word) return
     for (const notebook of notebooks.value) notebook.wordOrder = notebook.wordOrder.filter((id) => id !== wordId)
     words.value = words.value.filter((item) => item.id !== wordId)
+    emitWordPermanentlyDeleted(wordId, nowIso())
     bump()
   }
 
@@ -477,10 +540,14 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     bump()
   }
 
-  function addWordToNotebook(wordId: string, notebookId: string): { result: 'added' | 'duplicate' } {
+  function addWordToNotebook(
+    wordId: string,
+    notebookId: string,
+  ): { result: 'added' | 'duplicate' | 'invalid-word' | 'invalid-target' } {
     const word = getWord(wordId)
     const notebook = getNotebook(notebookId)
-    if (!word || !notebook || notebook.deletedAt) return { result: 'duplicate' }
+    if (!word || word.deletedAt) return { result: 'invalid-word' }
+    if (!notebook || notebook.deletedAt) return { result: 'invalid-target' }
     if (word.notebookLinks.some((link) => link.notebookId === notebookId && !link.removedAt)) {
       return { result: 'duplicate' }
     }
@@ -587,10 +654,8 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     bump()
   }
 
-  function restoreDefinition(wordId: string, definitionId: string): void {
-    const definition = getWord(wordId)?.definitions.find((item) => item.id === definitionId)
-    if (definition) definition.deletedAt = null
-    bump()
+  function restoreDefinition(wordId: string, definitionId: string): { result: V1RestoreChildResult } {
+    return restoreChild(wordId, 'definition', definitionId)
   }
 
   function permanentDeleteDefinition(wordId: string, definitionId: string): void {
@@ -687,7 +752,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     const pronunciation: V1Pronunciation = {
       id: `v1-pron-local-${Date.now()}`,
       label: label.trim(),
-      source: '模拟语音资源（无真实音频）',
+      source: '美式英语 · 正常速度 1.0x · 模拟语音资源（无真实音频）',
       deletedAt: null,
     }
     word.pronunciations.push(pronunciation)
@@ -701,26 +766,25 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     bump()
   }
 
-  function restoreChild(wordId: string, kind: V1ChildItem['kind'], childId: string): void {
+  function restoreChild(
+    wordId: string,
+    kind: V1ChildItem['kind'],
+    childId: string,
+  ): { result: V1RestoreChildResult } {
     const word = getWord(wordId)
-    if (!word || word.deletedAt) return
-    if (kind === 'definition') {
-      const child = word.definitions.find((item) => item.id === childId)
-      if (child) child.deletedAt = null
-    } else if (kind === 'phrase') {
-      const child = word.phrases.find((item) => item.id === childId)
-      if (child) child.deletedAt = null
-    } else if (kind === 'example') {
-      const child = word.examples.find((item) => item.id === childId)
-      if (child) child.deletedAt = null
-    } else if (kind === 'note') {
-      const child = word.notes.find((item) => item.id === childId)
-      if (child) child.deletedAt = null
-    } else {
-      const child = word.pronunciations.find((item) => item.id === childId)
-      if (child) child.deletedAt = null
-    }
+    if (!word) return { result: 'parent-missing' }
+    if (word.deletedAt) return { result: 'parent-deleted' }
+    let child: { deletedAt: string | null } | undefined
+    if (kind === 'definition') child = word.definitions.find((item) => item.id === childId)
+    else if (kind === 'phrase') child = word.phrases.find((item) => item.id === childId)
+    else if (kind === 'example') child = word.examples.find((item) => item.id === childId)
+    else if (kind === 'note') child = word.notes.find((item) => item.id === childId)
+    else child = word.pronunciations.find((item) => item.id === childId)
+    if (!child) return { result: 'child-missing' }
+    if (!child.deletedAt) return { result: 'child-active' }
+    child.deletedAt = null
     bump()
+    return { result: 'restored' }
   }
 
   function permanentDeleteChild(wordId: string, kind: V1ChildItem['kind'], childId: string): void {
@@ -731,6 +795,16 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     if (kind === 'example') word.examples = word.examples.filter((item) => item.id !== childId)
     if (kind === 'note') word.notes = word.notes.filter((item) => item.id !== childId)
     if (kind === 'pronunciation') word.pronunciations = word.pronunciations.filter((item) => item.id !== childId)
+    bump()
+  }
+
+  function applyLearningScore(wordId: string, score: number, mastered: boolean): void {
+    const word = getWord(wordId)
+    if (!word) return
+    const bounded = Math.max(0, Math.min(100, Math.round(score)))
+    word.score = bounded
+    word.proficiency = scoreToProficiency(bounded)
+    word.mastered = mastered
     bump()
   }
 
@@ -837,5 +911,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     restoreChild,
     permanentDeleteChild,
     childTrash,
+    applyLearningScore,
+    resetSeed,
   }
 })
