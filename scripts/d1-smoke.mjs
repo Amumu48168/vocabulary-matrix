@@ -197,7 +197,7 @@ async function main() {
 
   await viewport(1440, 900, false)
   await navigate('/v1/vocabulary')
-  await evaluate(`localStorage.removeItem('vm-v1-preferences-v1'); localStorage.removeItem('vm-v1-library-v1'); localStorage.removeItem('vm-v1-learning-v1'); localStorage.removeItem('vm-v1-documents-v1'); localStorage.removeItem('vm-v1-reader-device-v1'); sessionStorage.removeItem('vm-v1-documents-view-v1')`)
+  await evaluate(`localStorage.removeItem('vm-v1-preferences-v1'); localStorage.removeItem('vm-v1-reader-device-v1'); localStorage.removeItem('vm-v1-reader-typography-v1'); const acct = localStorage.getItem('vm-v1-active-account-v1') || 'guest'; for (const key of ['vm-v1-library-v1','vm-v1-learning-v1','vm-v1-documents-v1','vm-v1-settings-v1','vm-v1-data-tasks-v1']) localStorage.removeItem(key + '::' + acct); sessionStorage.removeItem('vm-v1-documents-view-v1'); sessionStorage.removeItem('vm-v1-learning-device-v1')`)
   await navigate('/v1/vocabulary')
 
   // ---------- D1-AC-01 六项导航 / 折叠 / 持久化 ----------

@@ -247,7 +247,7 @@ const infoOpen = ref(false)
 const readerScroll = ref<HTMLElement | null>(null)
 const currentPage = ref(0)
 const pageInput = ref(1)
-const zoom = ref<'fit-width' | 'fit-page' | '100' | number>('fit-width')
+const zoom = ref<'fit-width' | 'fit-page' | '100' | number>(store.device.pdfZoom ?? 'fit-width')
 const rotation = ref(0)
 const searchQuery = ref('')
 const wholeWord = ref(false)
@@ -471,22 +471,26 @@ function preserveReadingPage(): void {
 
 function setZoom(value: 'fit-width' | 'fit-page' | '100'): void {
   zoom.value = value
+  store.setDevicePrefs({ pdfZoom: value })
   preserveReadingPage()
 }
 function setCustomZoom(event: Event): void {
   const value = Number((event.target as HTMLInputElement).value)
   if (!Number.isFinite(value)) return
   zoom.value = Math.max(60, Math.min(180, value))
+  store.setDevicePrefs({ pdfZoom: zoom.value })
   preserveReadingPage()
 }
 function zoomIn(): void {
   const current = typeof zoom.value === 'number' ? zoom.value : 100
   zoom.value = Math.min(180, current + 10)
+  store.setDevicePrefs({ pdfZoom: zoom.value })
   preserveReadingPage()
 }
 function zoomOut(): void {
   const current = typeof zoom.value === 'number' ? zoom.value : 100
   zoom.value = Math.max(60, current - 10)
+  store.setDevicePrefs({ pdfZoom: zoom.value })
   preserveReadingPage()
 }
 function rotatePages(): void {

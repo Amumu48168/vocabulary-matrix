@@ -1,9 +1,10 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import AppLayout from '@/layouts/AppLayout.vue'
 import { v1Routes } from '@/v1/router'
+import { peekSession } from '@/v1/account/service'
 
 const routes: RouteRecordRaw[] = [
-  v1Routes,
+  ...v1Routes,
   {
     path: '/',
     component: AppLayout,
@@ -89,6 +90,22 @@ const router = createRouter({
   scrollBehavior() {
     return { top: 0 }
   },
+})
+
+router.beforeEach((to) => {
+  if (!to.path.startsWith('/v1')) return true
+  if (to.meta.public) return true
+  const session = peekSession()
+  if (session.status === 'valid') return true
+  return {
+    name: 'v1-login',
+    query: {
+      redirect: to.fullPath,
+      ...(session.status === 'expired' || session.status === 'revoked'
+        ? { reason: session.status, expected: session.accountId }
+        : {}),
+    },
+  }
 })
 
 router.afterEach((to) => {

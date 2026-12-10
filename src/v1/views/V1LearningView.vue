@@ -219,7 +219,14 @@ function formatDateTime(value: string): string {
 function hydrateSettings(): void {
   const prefs = learning.preferences
   defaultQuantity.value = prefs.defaultQuantity
-  quantity.value = prefs.defaultQuantity
+  if (prefs.defaultQuantity <= 0) {
+    quantity.value = 'all'
+  } else if ([10, 20, 50, 100].includes(prefs.defaultQuantity)) {
+    quantity.value = prefs.defaultQuantity
+  } else {
+    quantity.value = 'custom'
+    customQuantity.value = prefs.defaultQuantity
+  }
   goalEnabled.value = prefs.dailyGoalEnabled
   goalCount.value = prefs.dailyGoal
   autoPlay.value = prefs.autoPlay

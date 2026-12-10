@@ -161,11 +161,11 @@ D3 原测试未削弱；D3 定向复核扩至 24 项，D3 E2E 扩至 25 项。P-
 | `npm run d1:smoke` | **38 / 38** |
 | `npm run d2:smoke` | **42 / 42** |
 | `npm run d2:review` | **28 / 28** |
-| `npm run d3:rules` | **24 / 24** |
-| `npm run d3:review` | **24 / 24** |
+| `npm run d3:rules` | **25 / 25** |
+| `npm run d3:review` | **25 / 25** |
 | `npm run d3:smoke` | **25 / 25** |
 | `npm run d4:rules` | **45 / 45** |
-| `npm run d4:smoke` | **24 / 24** |
+| `npm run d4:smoke` | **25 / 25** |
 | `npm run d1:contrast` | **19 / 19** 静态色值 |
 | `node scripts/smoke-test.mjs` | **32 / 32** |
 | D1/D2/D4 控制台 | 0 错误（D4 E2E 断言） |

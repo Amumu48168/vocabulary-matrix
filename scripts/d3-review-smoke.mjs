@@ -453,6 +453,34 @@ record(
 await evalL(`if (b.learning.activeSession) b.learning.endSession(b.learning.activeSession.id, 'test-cleanup')`)
 
 await reset()
+const restoredThenSkipped = await evalL(`
+  const started = b.learning.startSession({ mode: 'free', notebookId: null, quantity: 3, seed: 43 })
+  const session = started.session
+  const ids = session.queue.map((item) => item.wordId)
+  b.library.softDeleteWord(ids[0])
+  b.learning.refreshSession(session.id)
+  b.library.restoreWord(ids[0])
+  b.learning.reveal(session.id)
+  b.learning.submitFeedback({ sessionId: session.id, submissionId: 'restored-skip-2', result: 'know' })
+  b.learning.reveal(session.id)
+  b.learning.submitFeedback({ sessionId: session.id, submissionId: 'restored-skip-3', result: 'unknown' })
+  const phase = session.phase
+  b.learning.skipCurrent(session.id)
+  return { status: session.status, reason: session.endReason, phase, auto: session.autoSkippedWordIds.includes(ids[0]), still: session.stillSkippedWordIds.includes(ids[0]), results: Object.keys(session.results).length }
+`)
+record(
+  'D3R：曾失效后恢复再跳过不误判尾部全失效',
+  restoredThenSkipped.phase === 'review-skipped' &&
+    restoredThenSkipped.status === 'completed' &&
+    restoredThenSkipped.reason === 'completed-with-invalid' &&
+    restoredThenSkipped.auto &&
+    restoredThenSkipped.still &&
+    restoredThenSkipped.results === 2,
+  JSON.stringify(restoredThenSkipped),
+)
+await evalL(`if (b.learning.activeSession) b.learning.endSession(b.learning.activeSession.id, 'test-cleanup')`)
+
+await reset()
 const reviewTailInvalid = await evalL(`
   const started = b.learning.startSession({ mode: 'free', notebookId: null, quantity: 3, seed: 41 })
   const session = started.session

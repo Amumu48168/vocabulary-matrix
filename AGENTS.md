@@ -2,13 +2,17 @@
 
 ## 项目
 
-Vocabulary Matrix V1.0，当前处于 M2-D5 首页工作台前端原型阶段。
+Vocabulary Matrix V1.0，当前处于 M2-D6 账户/设置/数据/任务中心前端原型阶段。
 
 - 仓库：`Amumu48168/vocabulary-matrix`
 - 稳定基线：`v0.9.0` / `main`
 - 当前开发分支：`v1.0-dev`
-- 当前任务入口：GitHub Issue `#5`
+- 当前任务入口：GitHub Issue `#6`
+- 公开介绍：`/v1/welcome`
+- 登录注册：`/v1/login`
 - 首页工作台：`/v1/home`
+- 词汇导入：`/v1/data/import`
+- 数据导出：`/v1/data/export`
 - 个人词库：`/v1/vocabulary`
 - 笔记本：`/v1/notebooks`
 - 学习中心：`/v1/learning`
@@ -17,28 +21,37 @@ Vocabulary Matrix V1.0，当前处于 M2-D5 首页工作台前端原型阶段。
 - 阅读器：`/v1/documents/:documentId/reader`
 - V0.9 入口：`/home`
 
-D1、D2 已获有条件通过；D3 已获有条件通过并完成首批遗留修复；D4 已获有条件通过；D5 实现完整首页工作台（共享目标/统计/熟练度/最近记录/快捷入口），等待产品评审。
+D1–D4 已获有条件通过且完成遗留修复；D5 已获有条件通过；D6 实现账户/认证、六类设置、词汇导入导出、统一任务中心与 D5 遗留，等待 D6 评审及 M2 总体验收。
 
 ## 产品边界
 
 - 冻结需求、验收标准与设计基线不得擅自修改；当前以本地获批 VM-V1-BASELINE-001 为准。
 - D4 只做文档库、导入、阅读、提取、候选审核、任务中心切片、回收站及共享词库/学习联动。
-- D5 只做首页工作台、共享统计/最近记录与业务路由筛选；不实现 D6 完整设置/账户/导入导出，不新增一级导航、独立任务页或通知中心。
-- 不接真实后端、认证、词典、音频、LLM/RAG/OCR 或真实 PDF 解析服务。
+- D5 只做首页工作台、共享统计/最近记录与业务路由筛选。
+- D6 实现公开介绍、统一认证、个人账户安全、六类设置、词汇导入导出、统一任务中心与账户级模拟隔离；不进入 M3，不新增一级导航或独立任务页。
+- 不接真实后端、微信/短信/邮箱、认证服务、词典、音频、LLM/RAG/OCR 或真实 PDF 解析服务。
+- 认证、验证码、通知、任务、文件存储与账户权限均为合成前端原型，不是生产安全边界。
 - V0.9 原有路由、数据、页面和主题必须保持可用。
 
 ## 隔离模拟存储
 
-- 词库：`localStorage['vm-v1-library-v1']`，版本 1。
-- 学习：`localStorage['vm-v1-learning-v1']`，版本 2。
-- 文档库：`localStorage['vm-v1-documents-v1']`，版本 2（撤销快照/内容身份 schema）。
+- 业务存储统一按账户命名空间：`<base>::<accountId>`，仅开发测试桥可建立合成 fixture 会话。
+- 词库：`vm-v1-library-v1::<accountId>`，版本 1。
+- 学习：`vm-v1-learning-v1::<accountId>`，版本 2。
+- 文档库：`vm-v1-documents-v1::<accountId>`，版本 2（撤销快照/内容身份 schema）。
+- 账户设置：`vm-v1-settings-v1::<accountId>`；导入导出任务：`vm-v1-data-tasks-v1::<accountId>`。
+- 账户注册表：`vm-v1-account-registry-v1`；会话记录：`vm-v1-account-sessions-v1`；当前会话 ID：`vm-v1-current-session-v1`；活动账户：`vm-v1-active-account-v1`；种子标记：`vm-v1-account-seeded-v1:<accountId>`。
+- 密码只保存浏览器 SHA-256 模拟派生哈希；不保存明文密码或真实验证码。
 - 最近笔记本访问：词库笔记本对象可选 `lastVisitedAt`；首页不另存最近列表或统计。
-- 阅读器设备偏好：`localStorage['vm-v1-reader-device-v1']`。
+- 设备显示偏好：`localStorage['vm-v1-preferences-v1']`（主题/密度/侧栏，跨账户保留）。
+- 阅读器设备偏好：`localStorage['vm-v1-reader-device-v1']`、排版 `vm-v1-reader-typography-v1`（跨账户保留）。
 - 文档列表返回上下文：`sessionStorage['vm-v1-documents-view-v1']`（含候选筛选）。
 - 首页数据只由 library/learning/documents store 与现有设备偏好派生，缓存/统计不得写入静态假数据。
+- 账户切换/退出/注销必须先停止旧任务/计时与异步写入并重载目标命名空间；不得只隐藏 UI 继续写共享 store。
 - 学习设备：`sessionStorage['vm-v1-learning-device-v1']`。
 - 与 V0.9 的 `vm-prototype-state-v1`、主题 key 完全隔离，仅合成/脱敏数据。
-- 重置：开发测试桥 `window.__VM_V1_TEST__.library.resetSeed()`、`learning.resetAll()`、`documents.resetSeed()`；或删除上述 V1 key 后刷新。
+- 重置：开发测试桥 `window.__VM_V1_TEST__.useFixtureAccount()` 显式恢复合成 fixture；随后可用 `library.resetSeed()`、`learning.resetAll()`、`documents.resetSeed()`、`taskCenter.resetDataTasks()`。删除账户命名空间 key 后刷新可得到该账户空态。
+- 生产构建无测试桥/自动 fixture，未登录业务路由被守卫拦截。
 - 文档原件不是真实服务器存储：PDF 仅元数据+模拟页；TXT 实际小文本；配额为模拟账户额度。
 
 ## 技术规范
@@ -72,6 +85,15 @@ D1、D2 已获有条件通过；D3 已获有条件通过并完成首批遗留修
 - 内容身份按实际文本/字节哈希；同内容改名识别重复，同名不同内容可区分；PDF 不生成伪下载文件。
 - 回收站恢复不自动重启任务；只读预览 store 拒绝写入。
 
+## D6 关键规则
+
+- 三渠道统一账户；同一渠道稳定 ID；验证码/微信/通知均为合成夹具；不采集真实凭据、不存明文密码/令牌。
+- 敏感操作需重新验证；占用渠道/最后有效方式限制；注销需二次确认并清理该账户命名空间，其他账户/设备偏好/V0.9 不受影响。
+- 六类设置按账户/设备作用域；默认提取只影响新文档；阅读设备偏好与阅读器双向同步；恢复默认不改业务/资料/凭据/会话。
+- 导入必须真实解析并生成可编辑预览；缺释义人工补充或跳过；确认逐项真实写入；取消保留成功项；重试重新校验不重复成功项。
+- 导出按有效业务数据实际生成 CSV/JSON；CSV 防公式注入；文件 24 小时且账户/会话所有权校验；不是完整备份。
+- 统一任务中心聚合解析/提取/导入/导出；历史 30 天，活跃/待操作不清理；取消/重试/未读/筛选真实；不伪造后台执行。
+
 ## D5 关键规则
 
 - 首页固定顺序：今日目标与继续学习 → 四快捷入口 → 四统计 → 五级熟练度 → 最近笔记本 → 最近文档。
@@ -98,6 +120,8 @@ npm run d4:rules
 npm run d4:smoke
 npm run d5:rules
 npm run d5:smoke
+npm run d6:rules
+npm run d6:smoke
 npm run d1:contrast
 node scripts/smoke-test.mjs
 ```
@@ -117,7 +141,7 @@ node scripts/smoke-test.mjs
 - D2：`scripts/d2-smoke.mjs`（42）
 - D2 复核：`scripts/d2-review-smoke.mjs`（28）
 - D3 规则：`scripts/d3-rules-test.mjs`（24）
-- D3 定向复核：`scripts/d3-review-smoke.mjs`（24）
+- D3 定向复核：`scripts/d3-review-smoke.mjs`（25）
 - D3 E2E：`scripts/d3-smoke.mjs`（25）
 - D4 规则：`scripts/d4-rules-test.mjs`（45）
 - D4 E2E：`scripts/d4-smoke.mjs`（24）
@@ -125,7 +149,11 @@ node scripts/smoke-test.mjs
 - V0.9：`scripts/smoke-test.mjs`（32）
 - D5 规则：`scripts/d5-rules-test.mjs`（12）
 - D5 E2E：`scripts/d5-smoke.mjs`（34）
+- D6 规则：`scripts/d6-rules-test.mjs`（39）
+- D6 E2E：`scripts/d6-smoke.mjs`（26）
 - D4 报告：`docs/v1/D4-IMPLEMENTATION-REPORT.md`
 - D5 报告：`docs/v1/D5-IMPLEMENTATION-REPORT.md`
+- D6 报告：`docs/v1/D6-IMPLEMENTATION-REPORT.md`
 - D4 截图：`docs/v1/screenshots/d4/`
 - D5 截图：`docs/v1/screenshots/d5/`
+- D6 截图：`docs/v1/screenshots/d6/`

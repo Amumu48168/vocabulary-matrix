@@ -4,7 +4,7 @@
       <span class="v1-brand-mark">VM</span>
       <span v-if="!collapsed || mobile" class="v1-brand-copy">
         <strong>Vocabulary Matrix</strong>
-        <span>V1.0 · D1 原型</span>
+        <span>V1.0 · 原型</span>
       </span>
     </router-link>
 

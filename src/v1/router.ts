@@ -6,9 +6,23 @@ import type { RouteRecordRaw } from 'vue-router'
  * 使用 /v1 命名空间，保留 V0.9 的原始路由和默认入口不动。
  * 非 D1 页面只提供明确的占位页，不提前实现 D2–D6。
  */
-export const v1Routes: RouteRecordRaw = {
+export const v1Routes: RouteRecordRaw[] = [
+  {
+    path: '/v1/welcome',
+    name: 'v1-welcome',
+    component: () => import('@/v1/views/V1WelcomeView.vue'),
+    meta: { title: '公开介绍', public: true },
+  },
+  {
+    path: '/v1/login',
+    name: 'v1-login',
+    component: () => import('@/v1/views/V1LoginView.vue'),
+    meta: { title: '登录与注册', public: true },
+  },
+  {
   path: '/v1',
   component: () => import('@/v1/layouts/V1AppShell.vue'),
+  meta: { requiresAuth: true },
   children: [
     { path: '', redirect: { name: 'v1-vocabulary' } },
     {
@@ -92,13 +106,21 @@ export const v1Routes: RouteRecordRaw = {
     {
       path: 'settings',
       name: 'v1-settings',
-      component: () => import('@/v1/views/V1PlaceholderView.vue'),
+      component: () => import('@/v1/views/V1SettingsView.vue'),
       meta: { title: '系统设置' },
-      props: {
-        title: '系统设置',
-        batch: 'D6',
-        description: '认证、账户安全、设置作用域、数据与任务将在 D6 深化。',
-      },
+    },
+    {
+      path: 'data/import',
+      name: 'v1-data-import',
+      component: () => import('@/v1/views/V1ImportView.vue'),
+      meta: { title: '词汇导入' },
+    },
+    {
+      path: 'data/export',
+      name: 'v1-data-export',
+      component: () => import('@/v1/views/V1ExportView.vue'),
+      meta: { title: '数据导出' },
     },
   ],
-}
+  },
+]

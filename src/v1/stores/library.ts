@@ -8,6 +8,7 @@ import {
 } from '@/v1/learning/lifecycle'
 import { scoreToProficiency } from '@/v1/learning/rules'
 import { makeUniqueId } from '@/v1/utils/id'
+import { accountIsSeeded, accountStorageKey } from '@/v1/account/context'
 import type {
   V1ChildItem,
   V1Definition,
@@ -90,7 +91,7 @@ interface V1LibraryDiskState {
 
 function readLibraryDisk(): V1LibraryDiskState | null {
   try {
-    const raw = localStorage.getItem(LIBRARY_STORAGE_KEY)
+    const raw = localStorage.getItem(accountStorageKey(LIBRARY_STORAGE_KEY))
     if (!raw) return null
     const parsed = JSON.parse(raw) as V1LibraryDiskState
     if (!parsed || parsed.version !== LIBRARY_STORAGE_VERSION || !Array.isArray(parsed.words) || !Array.isArray(parsed.notebooks)) {
@@ -255,14 +256,15 @@ function seedWords(): V1Word[] {
 
 export const useV1LibraryStore = defineStore('v1-library', () => {
   const disk = readLibraryDisk()
-  const words = ref<V1Word[]>(disk?.words ?? seedWords())
-  const notebooks = ref<V1Notebook[]>(disk?.notebooks ?? seedAllNotebooks())
+  const seededAccount = accountIsSeeded()
+  const words = ref<V1Word[]>(disk?.words ?? (seededAccount ? seedWords() : []))
+  const notebooks = ref<V1Notebook[]>(disk?.notebooks ?? (seededAccount ? seedAllNotebooks() : []))
   const version = ref(0)
 
   function persist(): void {
     try {
       localStorage.setItem(
-        LIBRARY_STORAGE_KEY,
+        accountStorageKey(LIBRARY_STORAGE_KEY),
         JSON.stringify({
           version: LIBRARY_STORAGE_VERSION,
           words: words.value,
@@ -282,6 +284,12 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
   function resetSeed(): void {
     words.value = seedWords()
     notebooks.value = seedAllNotebooks()
+    bump()
+  }
+
+  function resetEmpty(): void {
+    words.value = []
+    notebooks.value = []
     bump()
   }
 
@@ -987,5 +995,6 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     childTrash,
     applyLearningScore,
     resetSeed,
+    resetEmpty,
   }
 })

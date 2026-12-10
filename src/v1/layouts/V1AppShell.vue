@@ -65,7 +65,12 @@ function cleanupV1DocumentState(): void {
   root.classList.toggle('dark', originalDarkClass)
 }
 
+function openTasksFromEvent(): void {
+  taskDrawerOpen.value = true
+}
+
 onMounted(() => {
+  window.addEventListener('vm-v1:open-tasks', openTasksFromEvent)
   originalDarkClass = document.documentElement.classList.contains('dark')
   syncSystemTheme()
   applyV1DocumentState()
@@ -82,6 +87,7 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  window.removeEventListener('vm-v1:open-tasks', openTasksFromEvent)
   colorSchemeQuery?.removeEventListener('change', syncSystemTheme)
   cleanupV1DocumentState()
 })

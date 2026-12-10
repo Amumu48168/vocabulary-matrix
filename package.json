@@ -26,7 +26,10 @@
     "d4:screenshots": "node scripts/capture-d4-screenshots.mjs",
     "d5:rules": "node scripts/d5-rules-test.mjs",
     "d5:smoke": "node scripts/d5-smoke.mjs",
-    "d5:screenshots": "node scripts/capture-d5-screenshots.mjs"
+    "d5:screenshots": "node scripts/capture-d5-screenshots.mjs",
+    "d6:rules": "node scripts/d6-rules-test.mjs",
+    "d6:smoke": "node scripts/d6-smoke.mjs",
+    "d6:screenshots": "node scripts/capture-d6-screenshots.mjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",

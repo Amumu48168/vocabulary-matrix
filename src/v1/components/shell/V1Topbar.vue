@@ -15,24 +15,41 @@
       <button type="button" class="v1-task-entry" aria-label="打开任务中心" @click="$emit('tasks')">
         <el-icon><Bell /></el-icon>
         <span class="v1-task-entry-label">任务</span>
-        <span class="v1-task-badge" title="运行中任务">{{ documentSummary.running }}</span>
-        <span class="v1-task-unread" title="未读任务">{{ documentSummary.unread }}</span>
+        <span class="v1-task-badge" title="运行中任务">{{ summary.running }}</span>
+        <span class="v1-task-unread" title="未读任务">{{ summary.unread }}</span>
       </button>
-      <button type="button" class="v1-avatar" title="账户入口将在 D6 实现">R</button>
+      <button
+        type="button"
+        class="v1-avatar"
+        :title="account.currentAccount ? `${account.currentAccount.nickname} · 个人账户` : '个人账户'"
+        aria-label="打开个人账户设置"
+        @click="openAccount"
+      >
+        <img v-if="account.currentAccount?.avatarDataUrl" :src="account.currentAccount.avatarDataUrl" alt="" />
+        <span v-else>{{ avatarText }}</span>
+      </button>
     </div>
   </header>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Bell, Menu } from '@element-plus/icons-vue'
-import { useV1DocumentStore } from '@/v1/stores/documents'
+import { useV1TaskCenterStore } from '@/v1/tasks/store'
+import { useV1AccountStore } from '@/v1/account/store'
 
 defineEmits<{ menu: []; tasks: [] }>()
 
 const route = useRoute()
-const documents = useV1DocumentStore()
+const router = useRouter()
+const taskCenter = useV1TaskCenterStore()
+const account = useV1AccountStore()
 const pageTitle = computed(() => String(route.meta.title ?? '个人词库'))
-const documentSummary = computed(() => documents.taskSummary())
+const summary = computed(() => taskCenter.summary)
+const avatarText = computed(() => (account.currentAccount?.nickname ?? 'V').slice(0, 1).toUpperCase())
+
+function openAccount(): void {
+  void router.push({ path: '/v1/settings', query: { category: 'account' } })
+}
 </script>

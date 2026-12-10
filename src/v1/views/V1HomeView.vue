@@ -112,18 +112,23 @@
               class="v1-home-segment"
               :class="`level-${bucket.level}`"
               :style="{ width: `${bucket.percent}%` }"
-              :title="`${proficiencyMeta(bucket.level).label} ${bucket.count} 个`"
+              :title="`${proficiencyMeta(bucket.level).label} ${bucket.count} 个 · ${bucket.percent}%`"
+              :aria-label="`${proficiencyMeta(bucket.level).label}，${bucket.count} 个，占比 ${bucket.percent}%`"
               @click="goProficiency(bucket.level)"
-            >
-              <span v-if="bucket.percent >= 10">{{ bucket.percent }}%</span>
-            </button>
+            ></button>
           </template>
           <span v-else class="v1-home-proficiency-empty">暂无有效词汇，不展示假比例</span>
         </div>
         <div class="v1-home-proficiency-legend">
-          <button v-for="bucket in buckets" :key="bucket.level" type="button" @click="goProficiency(bucket.level)">
+          <button
+            v-for="bucket in buckets"
+            :key="bucket.level"
+            type="button"
+            :aria-label="`${proficiencyMeta(bucket.level).label}，${bucket.count} 个，占比 ${bucket.percent}%；查看词库筛选`"
+            @click="goProficiency(bucket.level)"
+          >
             <i :class="`level-${bucket.level}`"></i>
-            <span>{{ proficiencyMeta(bucket.level).label }} {{ bucket.count }}</span>
+            <span>{{ proficiencyMeta(bucket.level).label }} {{ bucket.count }} · {{ bucket.percent }}%</span>
           </button>
         </div>
         <p v-if="!metrics.effectiveWords" class="v1-home-inline-empty">词库暂无有效词汇；分布会随共享数据实时更新。</p>
@@ -344,6 +349,7 @@ async function startLearning(): Promise<void> {
     void router.push('/v1/learning')
     return
   }
+  const sessionId = activeSession.value.id
   const confirmed = await ElMessageBox.confirm(
     '存在未完成学习会话。继续原会话，或提前结束并打开学习配置？',
     '存在未完成会话',
@@ -359,14 +365,33 @@ async function startLearning(): Promise<void> {
     continueSession()
     return
   }
-  learning.endSession(activeSession.value.id, 'ended-by-user')
+  endBoundSession(sessionId)
+}
+
+function endBoundSession(sessionId: string): void {
+  const ended = learning.endSession(sessionId, 'ended-by-user')
+  if (!ended) {
+    ElMessage.warning('未结束：会话已变化、已完成或当前设备不是原会话 owner')
+    return
+  }
   void router.push('/v1/learning')
 }
 
-function endSessionAndConfigure(): void {
+async function endSessionAndConfigure(): Promise<void> {
   if (!activeSession.value) return
-  learning.endSession(activeSession.value.id, 'ended-by-user')
-  void router.push('/v1/learning')
+  const sessionId = activeSession.value.id
+  const confirmed = await ElMessageBox.confirm(
+    '提前结束当前未完成会话？已完成的结果会保留，之后可重新开始。',
+    '提前结束学习会话',
+    {
+      confirmButtonText: '结束并新建',
+      cancelButtonText: '取消',
+      distinguishCancelAndClose: true,
+      type: 'warning',
+    },
+  ).then(() => true).catch(() => false)
+  if (!confirmed) return
+  endBoundSession(sessionId)
 }
 
 function goVocabulary(): void {

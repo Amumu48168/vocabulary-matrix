@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { useV1LibraryStore } from '@/v1/stores/library'
+import { accountStorageKey } from '@/v1/account/context'
 import {
   onWordPermanentlyDeleted,
   onWordRestored,
@@ -91,7 +92,7 @@ function defaultState(): V1LearningStoredState {
 
 function readStoredState(): V1LearningStoredState | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(accountStorageKey(STORAGE_KEY))
     if (!raw) return null
     const parsed = JSON.parse(raw) as V1LearningStoredState
     if (!parsed || parsed.version !== STATE_VERSION) return null
@@ -127,6 +128,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
   const currentDeviceId = ref(deviceId())
   const initialized = ref(false)
   const storageError = ref(false)
+  const currentDay = ref('')
   let lifecycleRegistered = false
 
   const preferences = computed(() => stored.value.preferences)
@@ -149,9 +151,15 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
     return dayKey(nowIso(), timezone())
   }
 
+  /** 轻量日期刷新：不轮询业务，不重算历史，只让跨午夜/恢复前台后的今日目标响应。 */
+  function refreshDate(): void {
+    const next = today()
+    if (next !== currentDay.value) currentDay.value = next
+  }
+
   function persist(): boolean {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(stored.value))
+      localStorage.setItem(accountStorageKey(STORAGE_KEY), JSON.stringify(stored.value))
       storageError.value = false
       return true
     } catch {
@@ -200,6 +208,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
   function initialize(): void {
     if (initialized.value) return
     initialized.value = true
+    currentDay.value = today()
     if (!lifecycleRegistered) {
       lifecycleRegistered = true
       onWordSoftDeleted((wordId) => {
@@ -236,8 +245,9 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
   function resetAll(): void {
     stored.value = defaultState()
     initialized.value = false
+    currentDay.value = today()
     try {
-      localStorage.removeItem(STORAGE_KEY)
+      localStorage.removeItem(accountStorageKey(STORAGE_KEY))
     } catch {
       // ignore
     }
@@ -247,6 +257,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
 
   function setTestClock(iso: string | null): void {
     stored.value.clockOverrideMs = iso ? new Date(iso).getTime() : null
+    refreshDate()
     // 时间推进也是衰减刷新入口，但不产生反馈事件。
     reconcileDecay()
     persist()
@@ -284,6 +295,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
         }
       }
     }
+    refreshDate()
     persist()
   }
 
@@ -464,7 +476,16 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
         : session.queue[session.queue.length - 1]?.wordId
     // P-02：最终末项仍位于失效名单说明尾部全部失效；仅主队列中途失效、
     // 复习项正常完成或全程有有效反馈后末项正常则正常完成。
-    const tailRemainingInvalid = Boolean(finalLastId && session.autoSkippedWordIds.includes(finalLastId))
+    const finalWord = finalLastId ? library.getWord(finalLastId) : undefined
+    const finalStillUsable = Boolean(
+      finalWord &&
+        !finalWord.deletedAt &&
+        library.activeDefinitions(finalWord).some((definition) => definition.text.trim()),
+    )
+    // 曾失效但已恢复并再次跳过的词不应仅因历史 autoSkippedWordIds 被判为剩余全失效。
+    const tailRemainingInvalid = Boolean(
+      finalLastId && session.autoSkippedWordIds.includes(finalLastId) && !finalStillUsable,
+    )
     if (tailRemainingInvalid) {
       finishSession(session, 'remaining-invalid', 'ended')
       return
@@ -990,7 +1011,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
   }
 
   const goalProgress = computed(() => {
-    const day = today()
+    const day = currentDay.value || today()
     return {
       day,
       enabled: stored.value.preferences.dailyGoalEnabled,
@@ -1013,6 +1034,8 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
     storageError,
     reconcileDecay,
     initialize,
+    currentDay,
+    refreshDate,
     resetAll,
     setTestClock,
     setDevice,

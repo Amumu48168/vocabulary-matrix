@@ -387,13 +387,14 @@ await evaluate(`(() => {
 await navigate('/v1/vocabulary')
 const persistence = await evaluate(`({
   word: document.body.innerText.includes('persistedprobe'),
-  libraryKey: Boolean(localStorage.getItem('vm-v1-library-v1')),
-  learningKey: Boolean(localStorage.getItem('vm-v1-learning-v1')),
+  activeAccountId: localStorage.getItem('vm-v1-active-account-v1'),
+  libraryKey: Boolean(localStorage.getItem('vm-v1-library-v1::' + (localStorage.getItem('vm-v1-active-account-v1') || ''))),
+  learningKey: Boolean(localStorage.getItem('vm-v1-learning-v1::' + (localStorage.getItem('vm-v1-active-account-v1') || ''))),
   v09Key: localStorage.getItem('vm-prototype-state-v1'),
 })`)
 record(
   'D3：隔离模拟词汇与学习状态刷新恢复，不写 V0.9',
-  persistence.word && persistence.libraryKey && persistence.learningKey && persistence.v09Key === null,
+  persistence.word && persistence.activeAccountId && persistence.libraryKey && persistence.learningKey && persistence.v09Key === null,
   JSON.stringify(persistence),
 )
 

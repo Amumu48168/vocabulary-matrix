@@ -2,6 +2,10 @@ import type { Pinia } from 'pinia'
 import { useV1LibraryStore } from '@/v1/stores/library'
 import { useV1LearningStore } from '@/v1/stores/learning'
 import { useV1DocumentStore } from '@/v1/stores/documents'
+import { useV1AccountStore } from '@/v1/account/store'
+import { useV1TaskCenterStore } from '@/v1/tasks/store'
+import { useV1SettingsStore } from '@/v1/stores/settings'
+import { useV1Preferences } from '@/v1/stores/preferences'
 import {
   homeVocabularyMetrics,
   proficiencyBuckets,
@@ -16,6 +20,11 @@ export interface V1TestBridge {
   library: ReturnType<typeof useV1LibraryStore>
   learning: ReturnType<typeof useV1LearningStore>
   documents: ReturnType<typeof useV1DocumentStore>
+  account: ReturnType<typeof useV1AccountStore>
+  useFixtureAccount: () => string
+  taskCenter: ReturnType<typeof useV1TaskCenterStore>
+  settings: ReturnType<typeof useV1SettingsStore>
+  preferences: ReturnType<typeof useV1Preferences>
   home: {
     metrics: () => ReturnType<typeof homeVocabularyMetrics>
     buckets: () => ReturnType<typeof proficiencyBuckets>
@@ -44,6 +53,11 @@ export function installV1TestBridge(pinia: Pinia): void {
     library: useV1LibraryStore(pinia),
     learning: useV1LearningStore(pinia),
     documents: useV1DocumentStore(pinia),
+    account: useV1AccountStore(pinia),
+    useFixtureAccount: () => useV1AccountStore(pinia).useFixtureForTests(),
+    taskCenter: useV1TaskCenterStore(pinia),
+    settings: useV1SettingsStore(pinia),
+    preferences: useV1Preferences(pinia),
     home: {
       metrics: () => homeVocabularyMetrics(useV1LibraryStore(pinia).words, useV1LibraryStore(pinia).notebooks),
       buckets: () => proficiencyBuckets(useV1LibraryStore(pinia).words),

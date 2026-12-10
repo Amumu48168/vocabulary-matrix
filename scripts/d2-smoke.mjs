@@ -211,7 +211,7 @@ async function main() {
   await client.send('Network.enable')
   await client.send('Network.setCacheDisabled', { cacheDisabled: true })
   await navigate(`/v1/vocabulary?d2=${Date.now()}`)
-  await evaluate(`localStorage.removeItem('vm-v1-preferences-v1'); localStorage.removeItem('vm-v1-library-v1'); localStorage.removeItem('vm-v1-learning-v1'); localStorage.removeItem('vm-v1-documents-v1'); localStorage.removeItem('vm-v1-reader-device-v1'); sessionStorage.removeItem('vm-v1-documents-view-v1')`)
+  await evaluate(`localStorage.removeItem('vm-v1-preferences-v1'); localStorage.removeItem('vm-v1-reader-device-v1'); localStorage.removeItem('vm-v1-reader-typography-v1'); const acct = localStorage.getItem('vm-v1-active-account-v1') || 'guest'; for (const key of ['vm-v1-library-v1','vm-v1-learning-v1','vm-v1-documents-v1','vm-v1-settings-v1','vm-v1-data-tasks-v1']) localStorage.removeItem(key + '::' + acct); sessionStorage.removeItem('vm-v1-documents-view-v1'); sessionStorage.removeItem('vm-v1-learning-device-v1')`)
   await navigate(`/v1/vocabulary?d2=${Date.now() + 1}`)
 
   // D1 regression fixes

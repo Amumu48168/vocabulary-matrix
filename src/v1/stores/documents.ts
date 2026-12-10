@@ -15,6 +15,7 @@ import {
 import { extractCandidateHits, manualCandidateHit } from '@/v1/documents/extraction'
 import { base64ToBuffer, decodeWithEncoding } from '@/v1/documents/encoding'
 import { makeUniqueId } from '@/v1/utils/id'
+import { accountIsSeeded, accountStorageKey } from '@/v1/account/context'
 import type {
   V1CandidateOccurrence,
   V1CandidateStatus,
@@ -37,6 +38,7 @@ import type {
 const STORAGE_KEY = 'vm-v1-documents-v1'
 const STORAGE_VERSION = 2
 const DEVICE_PREFS_KEY = 'vm-v1-reader-device-v1'
+const DEVICE_READING_KEY = 'vm-v1-reader-typography-v1'
 const QUOTA_BYTES = 1024 * 1024 * 1024
 const MAX_BATCH_FILES = 10
 const PDF_MAX_BYTES = 50 * 1024 * 1024
@@ -58,6 +60,7 @@ export interface V1ReaderDevicePreferences {
   candidatePanelOpen: boolean
   candidatePanelWidth: number
   highlightEnabled: boolean
+  pdfZoom?: 'fit-width' | 'fit-page' | '100' | number
 }
 
 interface V1ReadingProfile {
@@ -102,11 +105,8 @@ function simpleHash(value: string): string {
 function contentIdentity(input: V1ImportInput | { name: string; originalName: string; sizeBytes: number; text?: string | null; contentIdentity?: string | null; kind?: string }): string {
   if (input.contentIdentity) return input.contentIdentity
   const kind = 'kind' in input ? input.kind : undefined
-  // TXT/粘贴按实际文本内容去重；PDF 无真实二进制时使用显式夹具身份（不把文件名当内容）。
-  if (kind === 'pdf') {
-    const name = 'originalName' in input ? input.originalName : input.name
-    return `fixture-pdf:${simpleHash(`${name}|${input.sizeBytes}`)}`
-  }
+  // PDF 新导入必须显式提供内容身份；此处不回退到名称/大小伪身份。
+  if (kind === 'pdf') return ''
   return `text-content:${simpleHash(input.text ?? '')}:${(input.text ?? '').length}`
 }
 
@@ -167,7 +167,7 @@ function defaultReading(): V1ReadingPreferences {
 }
 
 function defaultDevice(): V1ReaderDevicePreferences {
-  return { candidatePanelOpen: true, candidatePanelWidth: 380, highlightEnabled: true }
+  return { candidatePanelOpen: true, candidatePanelWidth: 380, highlightEnabled: true, pdfZoom: 'fit-width' }
 }
 
 function readDevicePreferences(): V1ReaderDevicePreferences {
@@ -181,9 +181,21 @@ function readDevicePreferences(): V1ReaderDevicePreferences {
   }
 }
 
+function readDeviceReadingProfiles(): Record<'pdf' | 'text', V1ReadingProfile> | null {
+  try {
+    const raw = localStorage.getItem(DEVICE_READING_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Record<'pdf' | 'text', V1ReadingProfile>
+    if (!parsed || typeof parsed !== 'object') return null
+    return { ...defaultReadingProfiles(), ...parsed }
+  } catch {
+    return null
+  }
+}
+
 function readDisk(): DocumentDiskState | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(accountStorageKey(STORAGE_KEY))
     if (!raw) return null
     const parsed = JSON.parse(raw) as DocumentDiskState
     if (!parsed || parsed.version !== STORAGE_VERSION) return null
@@ -209,7 +221,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   const quotaBytes = ref(disk?.quotaBytes ?? QUOTA_BYTES)
   const reading = ref<V1ReadingPreferences>(disk?.reading ? cloneReading(disk.reading) : defaultReading())
   const readingProfiles = ref<Record<'pdf' | 'text', V1ReadingProfile>>(
-    disk?.readingProfiles ?? defaultReadingProfiles(),
+    readDeviceReadingProfiles() ?? disk?.readingProfiles ?? defaultReadingProfiles(),
   )
   const device = ref<V1ReaderDevicePreferences>(disk?.device ?? readDevicePreferences())
   const clockOverrideMs = ref<number | null>(null)
@@ -229,7 +241,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   function persist(): boolean {
     try {
       localStorage.setItem(
-        STORAGE_KEY,
+        accountStorageKey(STORAGE_KEY),
         JSON.stringify({
           version: STORAGE_VERSION,
           folders: folders.value,
@@ -254,6 +266,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   function persistDevice(): void {
     try {
       localStorage.setItem(DEVICE_PREFS_KEY, JSON.stringify(device.value))
+      localStorage.setItem(DEVICE_READING_KEY, JSON.stringify(readingProfiles.value))
     } catch {
       // 设备级偏好不可用时仅当前会话有效。
     }
@@ -265,6 +278,21 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
 
   function setAutoAdvance(value: boolean): void {
     autoAdvance.value = value
+  }
+
+  function resetEmpty(): void {
+    seeded = false
+    folders.value = []
+    documents.value = []
+    candidates.value = []
+    tasks.value = []
+    undoRecords.value = []
+    quotaBytes.value = QUOTA_BYTES
+    reading.value = defaultReading()
+    readingProfiles.value = defaultReadingProfiles()
+    device.value = defaultDevice()
+    seeded = true
+    persist()
   }
 
   function resetSeed(): void {
@@ -285,6 +313,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   function seedAll(): void {
     if (seeded) return
     seeded = true
+    if (!accountIsSeeded()) return
     if (folders.value.length || documents.value.length) return
     folders.value = V1_DOC_FOLDERS.map((folder, index) => ({
       id: folder.id,
@@ -309,12 +338,14 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
           ? V1_DOC_FOLDERS.find((folder) => folder.id === seed.folderId)?.name ?? null
           : null,
         favorite: deletedAt ? false : seed.favorite,
-        contentIdentity: contentIdentity({
-          name: seed.originalName,
-          originalName: seed.originalName,
-          sizeBytes: seed.sizeBytes,
-          text: pages.map((page) => page.text ?? '').join('\n'),
-        }),
+        contentIdentity: seed.kind === 'pdf'
+          ? `seed-document:${seed.id}`
+          : contentIdentity({
+              name: seed.originalName,
+              originalName: seed.originalName,
+              sizeBytes: seed.sizeBytes,
+              text: pages.map((page) => page.text ?? '').join('\n'),
+            }),
         sourceText: seed.kind === 'pdf' ? null : pages.map((page) => page.text ?? '').join('\n\n'),
         originalStored: seed.kind !== 'pdf',
         pages,
@@ -1194,6 +1225,23 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       if (!set || set.has(task.id)) task.unread = false
     }
     persist()
+  }
+
+  function deleteTaskHistory(taskId: string): boolean {
+    const task = tasks.value.find((item) => item.id === taskId)
+    if (!task || (task.status !== 'completed' && task.status !== 'failed' && task.status !== 'cancelled')) return false
+    tasks.value = tasks.value.filter((item) => item.id !== taskId)
+    persist()
+    return true
+  }
+
+  function clearTaskHistory(): number {
+    const before = tasks.value.length
+    tasks.value = tasks.value.filter(
+      (task) => task.status !== 'completed' && task.status !== 'failed' && task.status !== 'cancelled',
+    )
+    persist()
+    return before - tasks.value.length
   }
 
   function cleanupTaskHistory(): void {
@@ -2203,6 +2251,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     }
     reading.value = { ...reading.value, ...input }
     persist()
+    persistDevice()
   }
 
   function resetReadingPrefs(kind: 'pdf' | 'text' = 'text'): void {
@@ -2212,6 +2261,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     }
     reading.value = { ...reading.value, ...readingProfiles.value[kind] }
     persist()
+    persistDevice()
   }
 
   function setDevicePrefs(input: Partial<V1ReaderDevicePreferences>): void {
@@ -2533,6 +2583,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     setTestClock,
     setAutoAdvance,
     resetSeed,
+    resetEmpty,
     persist,
     getFolder,
     getDocument,
@@ -2580,6 +2631,8 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     retryExtract,
     batchExtract,
     markTasksRead,
+    deleteTaskHistory,
+    clearTaskHistory,
     cleanupTaskHistory,
     taskSummary,
     closeAllOpenTasks,
