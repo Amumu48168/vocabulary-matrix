@@ -3341,3 +3341,40 @@ html[data-v1-active] .el-pagination.is-background .el-pager li.is-active {
     width: 100%;
   }
 }
+
+
+/* ===== D3 targeted review fixes ===== */
+.v1-history-behavior-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: -4px 0 10px;
+  padding: 7px 9px;
+  border: 1px solid var(--v1-accent);
+  border-radius: 5px;
+  background: var(--v1-accent-soft);
+  color: var(--v1-muted);
+  font-size: 10px;
+}
+.v1-history-behavior-filter strong {
+  color: var(--v1-accent);
+}
+.v1-session-still-skipped {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  color: var(--v1-muted);
+  font-size: 10px;
+}
+.v1-session-still-skipped strong {
+  color: var(--v1-text);
+}
+.v1-session-still-skipped span {
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: var(--v1-warning-soft);
+  color: var(--v1-warning);
+}

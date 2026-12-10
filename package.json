@@ -19,7 +19,8 @@
     "d2:review": "node scripts/d2-review-smoke.mjs",
     "d3:rules": "node scripts/d3-rules-test.mjs",
     "d3:smoke": "node scripts/d3-smoke.mjs",
-    "d3:screenshots": "node scripts/capture-d3-screenshots.mjs"
+    "d3:screenshots": "node scripts/capture-d3-screenshots.mjs",
+    "d3:review": "node scripts/d3-review-smoke.mjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",

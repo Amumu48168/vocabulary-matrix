@@ -51,6 +51,10 @@
         <button type="button" class="v1-button v1-button--ghost" @click="simulateLoadFailure">模拟加载失败</button>
       </details>
     </div>
+    <div v-if="behaviorDay" class="v1-history-behavior-filter">
+      正在查看保存的行为日期 <strong>{{ behaviorDay }}</strong>（含跨日会话）；普通历史仍按会话开始日分组。
+      <button type="button" class="v1-text-button" @click="clearBehaviorDay">清除行为日期</button>
+    </div>
 
     <div class="v1-history-layout" :class="{ 'has-detail': selectedSession }">
       <div class="v1-history-list">
@@ -70,7 +74,7 @@
               <span class="v1-history-scope">{{ session.notebookNameSnapshot || '全部个人词库' }}</span>
               <span>{{ Object.keys(session.results).length }} / {{ session.queue.length }} 卡</span>
               <span class="v1-history-status">{{ statusLabel(session) }}</span>
-              <span class="v1-history-time">{{ formatTime(session.startedAt) }}</span>
+              <span class="v1-history-time">{{ formatTime(session.startedAt, session.timezoneSnapshot) }}</span>
             </button>
           </section>
           <div ref="sentinel" class="v1-history-sentinel">
@@ -87,15 +91,15 @@
         <div class="v1-history-detail-head">
           <div>
             <div class="v1-page-kicker">{{ statusLabel(selectedSession) }} · {{ modeLabel(selectedSession.mode) }}</div>
-            <h2>{{ formatDate(selectedSession.startedAt) }}</h2>
+            <h2>{{ formatSnapshotDay(selectedSession.startDaySnapshot) }}</h2>
             <p>{{ selectedSession.notebookNameSnapshot || '全部个人词库' }} · {{ Object.keys(selectedSession.results).length }} 个有效反馈</p>
           </div>
           <button type="button" class="v1-icon-button" aria-label="关闭学习历史详情" @click="selectedSessionId = ''">×</button>
         </div>
         <div class="v1-history-summary-grid">
-          <div><span>开始</span><strong>{{ formatTime(selectedSession.startedAt) }}</strong></div>
-          <div><span>结束</span><strong>{{ selectedSession.endedAt ? formatTime(selectedSession.endedAt) : '进行中' }}</strong></div>
-          <div><span>有效时长</span><strong>{{ formatDuration(selectedSession.activeMs) }}</strong></div>
+          <div><span>开始</span><strong>{{ formatTime(selectedSession.startedAt, selectedSession.timezoneSnapshot) }}</strong></div>
+          <div><span>结束</span><strong>{{ selectedSession.endedAt ? formatTime(selectedSession.endedAt, selectedSession.timezoneSnapshot) : '进行中' }}</strong></div>
+          <div><span>有效时长</span><strong>{{ formatDuration(selectedSession.status === 'active' ? learning.sessionDurationMs(selectedSession.id) : selectedSession.activeMs) }}</strong></div>
           <div><span>状态</span><strong>{{ statusLabel(selectedSession) }}</strong></div>
         </div>
         <div class="v1-page-actions">
@@ -129,7 +133,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useV1LibraryStore } from '@/v1/stores/library'
@@ -146,6 +150,7 @@ const learning = useV1LearningStore()
 const range = ref('all')
 const statusFilter = ref<'all' | 'active' | 'completed' | 'ended'>('all')
 const notebookFilter = ref('all')
+const behaviorDay = ref('')
 const customStart = ref(addDaysToDayKey(learning.today(), -30))
 const customEnd = ref(learning.today())
 const selectedSessionId = ref('')
@@ -177,17 +182,24 @@ const filteredSessions = computed(() => {
     fromDay = addDaysToDayKey(today, -(Number(range.value) - 1))
     toDay = today
   }
-  return learning.listSessions({ fromDay, toDay, status: statusFilter.value }).filter((session) => {
-    if (notebookFilter.value === 'all') return true
-    return session.notebookId === notebookFilter.value
-  })
+  return learning
+    .listSessions({
+      fromDay: behaviorDay.value ? undefined : fromDay,
+      toDay: behaviorDay.value ? undefined : toDay,
+      behaviorDay: behaviorDay.value || undefined,
+      status: statusFilter.value,
+    })
+    .filter((session) => {
+      if (notebookFilter.value === 'all') return true
+      return session.notebookId === notebookFilter.value
+    })
 })
 
 const visibleSessions = computed(() => filteredSessions.value.slice(0, visibleCount.value))
 const groupedSessions = computed(() => {
   const groups: Array<{ day: string; sessions: V1LearningSession[] }> = []
   for (const session of visibleSessions.value) {
-    const day = dayLabel(session.startedAt)
+    const day = formatSnapshotDay(session.startDaySnapshot)
     const last = groups[groups.length - 1]
     if (last && last.day === day) last.sessions.push(session)
     else groups.push({ day, sessions: [session] })
@@ -211,12 +223,13 @@ function statusLabel(session: V1LearningSession): string {
   return '提前结束'
 }
 
-function formatDate(value: string): string {
-  return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeZone: learning.preferences.timezone }).format(new Date(value))
+function formatSnapshotDay(day: string): string {
+  const [year, month, date] = day.split('-')
+  return `${year}年${Number(month)}月${Number(date)}日`
 }
 
-function formatTime(value: string): string {
-  return new Intl.DateTimeFormat('zh-CN', { timeStyle: 'short', timeZone: learning.preferences.timezone }).format(new Date(value))
+function formatTime(value: string, timeZoneSnapshot: string): string {
+  return new Intl.DateTimeFormat('zh-CN', { timeStyle: 'short', timeZone: timeZoneSnapshot }).format(new Date(value))
 }
 
 function formatDuration(ms: number): string {
@@ -225,8 +238,10 @@ function formatDuration(ms: number): string {
   return `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`
 }
 
-function dayLabel(value: string): string {
-  return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeZone: learning.preferences.timezone }).format(new Date(value))
+function clearBehaviorDay(): void {
+  behaviorDay.value = ''
+  range.value = 'all'
+  visibleCount.value = 10
 }
 
 async function loadHistory(): Promise<void> {
@@ -255,6 +270,7 @@ function resetFilters(): void {
   range.value = 'all'
   statusFilter.value = 'all'
   notebookFilter.value = 'all'
+  behaviorDay.value = ''
   customStart.value = addDaysToDayKey(learning.today(), -30)
   customEnd.value = learning.today()
   visibleCount.value = 10
@@ -275,18 +291,14 @@ async function openWord(wordId: string): Promise<void> {
   void router.push({ path: '/v1/vocabulary', query: { wordId } })
 }
 
-watch([range, statusFilter, notebookFilter, customStart, customEnd], () => {
+watch([range, statusFilter, notebookFilter, behaviorDay, customStart, customEnd], () => {
   visibleCount.value = 10
 })
 
 onMounted(async () => {
   learning.initialize()
   const day = typeof route.query.day === 'string' ? route.query.day : ''
-  if (day) {
-    range.value = 'custom'
-    customStart.value = day
-    customEnd.value = day
-  }
+  if (day) behaviorDay.value = day
   await loadHistory()
   observer = new IntersectionObserver((entries) => {
     if (entries.some((entry) => entry.isIntersecting) && hasMore.value) loadMore()

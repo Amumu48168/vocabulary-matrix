@@ -163,9 +163,13 @@ if (activeId) {
   await clickExactText('不认识', '.v1-feedback-actions button')
   await sleep(450)
   await shot('d3-session-failure.png')
-  await evaluate(`document.querySelector('.v1-session-debug input')?.click()`)
+  await evaluate(`document.querySelectorAll('.v1-session-debug input')[0]?.click()`)
+  await evaluate(`document.querySelectorAll('.v1-session-debug input')[1]?.click()`)
   await clickExactText('认识', '.v1-feedback-actions button')
   await sleep(450)
+  await shot('d3-session-lost.png')
+  await clickVisibleText('重试确认')
+  await sleep(500)
   await clickVisibleText('暂停并返回')
   await sleep(500)
   await shot('d3-active-session.png')
@@ -221,6 +225,16 @@ if (heatmapClip) {
   await shot('d3-stats-heatmap.png', heatmapClip)
 } else {
   await shot('d3-stats-heatmap.png')
+}
+
+// 热力图行为日期筛选
+await evaluate(`document.querySelector('.v1-heat-cell:not(.level-0):not(.blank)')?.click()`)
+await sleep(250)
+const behaviorLink = await evaluate(`document.querySelector('.v1-day-detail a')?.getAttribute('href') ?? ''`)
+if (behaviorLink) {
+  await evaluate(`document.querySelector('.v1-day-detail a')?.click()`)
+  await sleep(500)
+  await shot('d3-history-behavior.png')
 }
 
 await navigate('/v1/learning/history')

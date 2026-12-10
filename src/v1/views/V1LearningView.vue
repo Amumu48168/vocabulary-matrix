@@ -263,7 +263,6 @@ function start(): void {
     mode: mode.value,
     notebookId: scopeNotebook(),
     quantity: quantityValue.value,
-    seed: 20261210,
   })
   if (result.status === 'started') {
     void router.push(`/v1/learning/session/${result.session.id}`)

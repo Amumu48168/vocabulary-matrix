@@ -4,7 +4,7 @@
       <RouterLink class="v1-button v1-button--primary" to="/v1/learning">返回学习中心</RouterLink>
     </V1StatusState>
   </section>
-  <section v-else-if="session.status !== 'active'" class="v1-page v1-session-ended">
+  <section v-else-if="session.status !== 'active' && !lostSubmission" class="v1-page v1-session-ended">
     <header class="v1-page-head"><div><h1>{{ sessionTitle }}</h1><p>{{ modeLabel(session.mode) }} · {{ session.queue.length }} 个词汇</p></div></header>
     <div class="v1-session-summary">
       <div><strong>{{ Object.keys(session.results).length }}</strong><span>有效反馈</span></div>
@@ -12,31 +12,49 @@
       <div><strong>{{ endReasonLabel }}</strong><span>结束状态</span></div>
     </div>
     <p class="v1-mock-note">{{ sessionStatusNote }} 当前原型不连接真实服务。</p>
+    <div v-if="stillSkippedTerms.length" class="v1-session-still-skipped">
+      <strong>仍跳过（不计分/不调度）</strong>
+      <span v-for="item in stillSkippedTerms" :key="item.wordId">{{ item.termSnapshot }}</span>
+    </div>
+    <div v-if="progress.invalid > 0" class="v1-session-still-skipped">
+      <strong>自动跳过（失效/无有效释义）</strong>
+      <span v-for="item in invalidTerms" :key="item.wordId">{{ item.termSnapshot }}</span>
+    </div>
     <div class="v1-page-actions">
       <RouterLink class="v1-button v1-button--secondary" to="/v1/learning/history">查看学习历史</RouterLink>
       <RouterLink class="v1-button v1-button--primary" to="/v1/learning">返回学习中心</RouterLink>
     </div>
   </section>
-  <section v-else class="v1-page v1-session-page" @keydown="handleKeydown">
+  <section v-else class="v1-page v1-session-page">
     <header class="v1-session-head">
       <button type="button" class="v1-button v1-button--ghost" @click="leaveSession">← 暂停并返回</button>
       <div class="v1-session-progress">
         <div>
           <span>{{ modeLabel(session.mode) }} · {{ session.notebookNameSnapshot || '全部个人词库' }}</span>
-          <strong>{{ processedCount }} / {{ session.queue.length }}</strong>
+          <strong>{{ progress.processed }} / {{ progress.planned }}</strong>
         </div>
         <div class="v1-progress-track"><span :style="{ width: `${progressPercent}%` }"></span></div>
-        <span>剩余 {{ remainingCount }} · {{ session.phase === 'review-skipped' ? '复习跳过项' : '主队列' }}</span>
+        <span>
+          剩余 {{ progress.remaining }} · 已跳过 {{ progress.stillSkipped }} · 失效 {{ progress.invalid }} ·
+          {{ progress.phase === 'review-skipped' ? '复习跳过项' : '主队列' }} · 有效时长 {{ durationLabel }}
+        </span>
       </div>
       <div class="v1-session-head-actions">
-        <span class="v1-session-device">设备 {{ shortDevice }}</span>
+        <span class="v1-session-device">{{ isOwner ? '当前设备' : '只读（已被接管）' }}</span>
       </div>
     </header>
 
-    <div v-if="takeoverMessage" class="v1-session-error">{{ takeoverMessage }}</div>
+    <div v-if="learning.storageError" class="v1-session-error">
+      模拟持久化异常：当前会话可能无法在刷新后恢复；这是本地演示限制，不代表真实存储可靠性。
+    </div>
+    <div v-if="!isOwner" class="v1-session-error">
+      当前设备已被另一设备接管，只读；反馈、翻面、跳过、暂停和结束操作均被拒绝。
+    </div>
+    <div v-else-if="takeoverMessage" class="v1-session-error">{{ takeoverMessage }}</div>
     <div v-else-if="feedbackError" class="v1-session-error">
       {{ feedbackError }}
-      <button type="button" class="v1-text-button" @click="feedbackError = ''">关闭</button>
+      <button v-if="lostSubmission" type="button" class="v1-text-button" @click="retryLost">重试确认</button>
+      <button v-else type="button" class="v1-text-button" @click="feedbackError = ''">关闭</button>
     </div>
 
     <div v-if="viewingPrevious && previousResult" class="v1-flashcard v1-previous-card">
@@ -71,7 +89,7 @@
 
       <div v-if="!revealed" class="v1-card-front">
         <p>先回忆词义，再翻面查看释义。翻面前不能提交认识/不认识。</p>
-        <button type="button" class="v1-button v1-button--primary v1-reveal-button" @click="reveal">翻面查看释义</button>
+        <button type="button" class="v1-button v1-button--primary v1-reveal-button" :disabled="!isOwner" @click="reveal">翻面查看释义</button>
       </div>
 
       <div v-else class="v1-card-back">
@@ -94,8 +112,8 @@
           <p v-for="example in activeExamples" :key="example.id">{{ example.sentence }}<br /><span>{{ example.translation }}</span></p>
         </div>
         <div class="v1-feedback-actions">
-          <button type="button" class="v1-button v1-button--danger-ghost" :disabled="savingFeedback" @click="submit('unknown')">不认识</button>
-          <button type="button" class="v1-button v1-button--primary" :disabled="savingFeedback" @click="submit('know')">认识</button>
+          <button type="button" class="v1-button v1-button--danger-ghost" :disabled="!isOwner || savingFeedback" @click="submit('unknown')">不认识</button>
+          <button type="button" class="v1-button v1-button--primary" :disabled="!isOwner || savingFeedback" @click="submit('know')">认识</button>
         </div>
         <p class="v1-mock-note">认识 +10 分与连续成功；不认识 −15 分并重置 1 天阶段。独立模拟保存，不伪造服务成功。</p>
       </div>
@@ -111,17 +129,21 @@
     </V1StatusState>
 
     <footer v-if="current && !viewingPrevious" class="v1-session-footer">
-      <button type="button" class="v1-button v1-button--ghost" :disabled="processedCount === 0" @click="showPrevious">上一张</button>
-      <button type="button" class="v1-button v1-button--ghost" :disabled="savingFeedback" @click="skip">跳过（不计分）</button>
+      <button type="button" class="v1-button v1-button--ghost" :disabled="progress.processed === 0" @click="showPrevious">上一张</button>
+      <button type="button" class="v1-button v1-button--ghost" :disabled="!isOwner || savingFeedback" @click="skip">跳过（不计分）</button>
       <label class="v1-inline-check v1-session-autoplay">
-        <input v-model="autoPlay" type="checkbox" @change="saveAutoPlay" />
-        自动播放（模拟）
+        <input v-model="autoPlay" type="checkbox" :disabled="!isOwner" @change="saveAutoPlay" />
+        自动播放（会话快照 · 模拟）
       </label>
       <details class="v1-session-debug">
         <summary>调试</summary>
         <label class="v1-inline-check">
-          <input v-model="simulateFailure" type="checkbox" />
-          模拟保存失败
+          <input v-model="simulateFailure" type="checkbox" :disabled="!isOwner" />
+          模拟保存失败（不写入）
+        </label>
+        <label class="v1-inline-check">
+          <input v-model="simulateLostResponse" type="checkbox" :disabled="!isOwner" />
+          模拟响应丢失（已写入、客户端未收到）
         </label>
       </details>
     </footer>
@@ -131,7 +153,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useV1LibraryStore } from '@/v1/stores/library'
@@ -149,10 +171,13 @@ const current = ref<V1QueueItemSnapshot | null>(null)
 const viewingPrevious = ref(false)
 const previousResult = ref<V1SessionWordResult | null>(null)
 const simulateFailure = ref(false)
+const simulateLostResponse = ref(false)
+const lostSubmission = ref<{ submissionId: string; result: V1FeedbackResult } | null>(null)
 const feedbackError = ref('')
 const savingFeedback = ref(false)
 const autoPlay = ref(false)
 const takeoverMessage = ref('')
+const durationMs = ref(0)
 let idleTimer: ReturnType<typeof setInterval> | null = null
 let lastUiActivity = Date.now()
 
@@ -162,17 +187,30 @@ const activeDefinitions = computed(() => (word.value ? library.activeDefinitions
 const activePhrases = computed(() => (word.value ? library.activePhrases(word.value) : []))
 const activeExamples = computed(() => (word.value ? library.activeExamples(word.value) : []))
 const revealed = computed(() => Boolean(session.value && current.value && session.value.revealedWordId === current.value.wordId))
-const processedCount = computed(() => (session.value ? Object.keys(session.value.results).length : 0))
-const remainingCount = computed(() =>
+const progress = computed(() =>
   session.value
-    ? Math.max(0, session.value.queue.length - processedCount.value - session.value.skippedWordIds.length - session.value.stillSkippedWordIds.length)
-    : 0,
+    ? learning.sessionProgress(session.value.id)
+    : { processed: 0, planned: 0, remaining: 0, stillSkipped: 0, invalid: 0, phase: null, mainRemaining: 0, reviewRemaining: 0 },
 )
 const progressPercent = computed(() =>
-  session.value && session.value.queue.length ? Math.min(100, Math.round((processedCount.value / session.value.queue.length) * 100)) : 0,
+  progress.value.planned ? Math.min(100, Math.round((progress.value.processed / progress.value.planned) * 100)) : 0,
 )
-const shortDevice = computed(() => currentDeviceLabel())
-const autoPlayEnabled = computed(() => learning.preferences.autoPlay)
+const isOwner = computed(() => Boolean(session.value && session.value.ownerDeviceId === learning.currentDeviceId))
+const durationLabel = computed(() => formatDuration(durationMs.value))
+const stillSkippedTerms = computed(() => {
+  const active = session.value
+  if (!active) return []
+  return active.stillSkippedWordIds
+    .map((wordId) => active.queue.find((item) => item.wordId === wordId))
+    .filter((item): item is V1QueueItemSnapshot => Boolean(item))
+})
+const invalidTerms = computed(() => {
+  const active = session.value
+  if (!active) return []
+  return active.autoSkippedWordIds
+    .map((wordId) => active.queue.find((item) => item.wordId === wordId))
+    .filter((item): item is V1QueueItemSnapshot => Boolean(item))
+})
 const sessionTitle = computed(() => (session.value?.status === 'completed' ? '学习会话已完成' : '学习会话已提前结束'))
 const sessionStatusNote = computed(() =>
   session.value?.status === 'completed'
@@ -189,8 +227,10 @@ const endReasonLabel = computed(() => {
   return map[session.value?.endReason ?? ''] ?? (session.value?.status === 'completed' ? '已完成' : '已结束')
 })
 
-function currentDeviceLabel(): string {
-  return window.__VM_V1_TEST__?.learning ? '当前设备' : '本地原型设备'
+function formatDuration(ms: number): string {
+  const minutes = Math.floor(ms / 60000)
+  if (minutes < 60) return `${minutes} 分`
+  return `${Math.floor(minutes / 60)} 时 ${minutes % 60} 分`
 }
 
 function modeLabel(mode: string): string {
@@ -203,6 +243,11 @@ function refresh(): void {
   if (session.value.revealedWordId && current.value && session.value.revealedWordId !== current.value.wordId) {
     session.value.revealedWordId = null
   }
+  refreshDuration()
+}
+
+function refreshDuration(): void {
+  durationMs.value = session.value ? learning.sessionDurationMs(sessionId.value) : 0
 }
 
 function touch(): void {
@@ -211,36 +256,86 @@ function touch(): void {
 
 function reveal(): void {
   touch()
-  if (!session.value) return
-  learning.reveal(sessionId.value)
+  if (!session.value || !isOwner.value) {
+    takeoverMessage.value = '当前设备已被另一设备接管，只读'
+    return
+  }
+  if (!learning.reveal(sessionId.value)) {
+    takeoverMessage.value = '当前设备已被另一设备接管，翻面被拒绝'
+    return
+  }
   refresh()
+}
+
+function stableSubmissionId(result: V1FeedbackResult): string {
+  return `${sessionId.value}:${current.value?.wordId ?? 'none'}:${result}`
 }
 
 function submit(result: V1FeedbackResult): void {
   touch()
+  if (!session.value || !isOwner.value) {
+    takeoverMessage.value = '当前设备已被另一设备接管，只读'
+    return
+  }
+  const submissionId = lostSubmission.value?.submissionId ?? stableSubmissionId(result)
+  const submissionResult = lostSubmission.value?.result ?? result
   savingFeedback.value = true
   const outcome = learning.submitFeedback({
     sessionId: sessionId.value,
-    submissionId: `ui-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    result,
-    simulateFailure: simulateFailure.value,
+    submissionId,
+    result: submissionResult,
+    simulateFailure: !lostSubmission.value && simulateFailure.value,
+    simulateLostResponse: !lostSubmission.value && simulateLostResponse.value,
   })
   savingFeedback.value = false
-  if (outcome.status === 'success' || outcome.status === 'duplicate') {
+  if (outcome.status === 'success') {
     feedbackError.value = ''
+    lostSubmission.value = null
     simulateFailure.value = false
+    simulateLostResponse.value = false
     refresh()
-  } else if (outcome.status === 'takeover') {
-    takeoverMessage.value = outcome.message ?? '当前设备已被接管'
-  } else {
-    feedbackError.value = outcome.message ?? '模拟保存失败，可重试'
+    return
   }
+  if (outcome.status === 'duplicate') {
+    // 重试或重复提交：查询到既有结果后只推进 UI，不重复计分。
+    feedbackError.value = ''
+    lostSubmission.value = null
+    simulateFailure.value = false
+    simulateLostResponse.value = false
+    refresh()
+    return
+  }
+  if (outcome.status === 'lost-response') {
+    // 服务端已写入但客户端未收到响应：保留旧卡，提供同一提交 ID 的真实重试入口。
+    lostSubmission.value = { submissionId, result: submissionResult }
+    feedbackError.value = outcome.message ?? '响应丢失，反馈可能已保存'
+    return
+  }
+  if (outcome.status === 'takeover') {
+    takeoverMessage.value = outcome.message ?? '当前设备已被接管'
+    return
+  }
+  feedbackError.value =
+    outcome.status === 'failed'
+      ? outcome.message ?? '模拟保存失败，当前卡与选择已保留'
+      : outcome.message ?? '反馈未提交，请重试'
+}
+
+function retryLost(): void {
+  if (!lostSubmission.value) return
+  submit(lostSubmission.value.result)
 }
 
 function skip(): void {
   touch()
-  if (!session.value) return
-  learning.skipCurrent(sessionId.value)
+  if (!session.value || !isOwner.value) {
+    takeoverMessage.value = '当前设备已被另一设备接管，只读'
+    return
+  }
+  if (!learning.skipCurrent(sessionId.value)) {
+    takeoverMessage.value = '当前设备已被另一设备接管，跳过被拒绝'
+    return
+  }
   refresh()
 }
 
@@ -255,11 +350,21 @@ function simulatePronunciation(): void {
 }
 
 function saveAutoPlay(): void {
-  learning.updatePreferences({ autoPlay: autoPlay.value })
+  if (!session.value) return
+  if (!learning.setSessionAutoPlay(sessionId.value, autoPlay.value)) {
+    takeoverMessage.value = '当前设备已被另一设备接管，自动播放设置被拒绝'
+  }
 }
 
 function leaveSession(): void {
-  learning.pauseSession(sessionId.value)
+  if (session.value?.status !== 'active') {
+    void router.push('/v1/learning')
+    return
+  }
+  if (!learning.pauseSession(sessionId.value)) {
+    takeoverMessage.value = '当前设备已被另一设备接管，暂停被拒绝'
+    return
+  }
   void router.push('/v1/learning')
 }
 
@@ -270,7 +375,8 @@ function handleKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') viewingPrevious.value = false
     return
   }
-  if (!current.value) return
+  if (!current.value || !isOwner.value) return
+  // 仅注册 window 监听，section 不再重复监听，避免一次按键触发两次。
   if (event.code === 'Space') {
     event.preventDefault()
     if (!revealed.value) reveal()
@@ -285,36 +391,56 @@ function handleKeydown(event: KeyboardEvent): void {
 
 function startIdleWatch(): void {
   idleTimer = setInterval(() => {
+    refreshDuration()
     if (!session.value || session.value.status !== 'active') return
     if (Date.now() - lastUiActivity >= 5 * 60 * 1000) {
-      learning.pauseSession(sessionId.value)
-      feedbackError.value = '空闲 5 分钟，已自动暂停；继续交互会恢复计时'
+      if (learning.pauseSession(sessionId.value)) {
+        feedbackError.value = '空闲 5 分钟，已自动暂停；继续交互会恢复计时'
+      }
       lastUiActivity = Date.now()
+      refreshDuration()
     }
   }, 30 * 1000)
 }
 
-watch(
-  () => autoPlayEnabled.value,
-  (value) => {
-    autoPlay.value = value
-  },
-  { immediate: true },
-)
+function handleVisibility(): void {
+  if (!session.value || session.value.status !== 'active') return
+  if (document.visibilityState === 'hidden') {
+    learning.pauseSession(sessionId.value)
+    refreshDuration()
+  } else if (isOwner.value) {
+    // 恢复时从当前时刻继续，不补算后台时间。
+    learning.resumeSession(sessionId.value)
+    lastUiActivity = Date.now()
+    refreshDuration()
+  }
+}
+
+function handlePageHide(): void {
+  if (session.value?.status === 'active') learning.pauseSession(sessionId.value)
+}
 
 onMounted(() => {
   learning.initialize()
   const active = session.value
+  autoPlay.value = active?.autoPlaySnapshot ?? learning.preferences.autoPlay
   if (active && active.status === 'active') {
     learning.resumeSession(sessionId.value)
     refresh()
   }
+  refreshDuration()
   startIdleWatch()
   window.addEventListener('keydown', handleKeydown)
+  document.addEventListener('visibilitychange', handleVisibility)
+  window.addEventListener('pagehide', handlePageHide)
+  window.addEventListener('beforeunload', handlePageHide)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown)
+  document.removeEventListener('visibilitychange', handleVisibility)
+  window.removeEventListener('pagehide', handlePageHide)
+  window.removeEventListener('beforeunload', handlePageHide)
   if (idleTimer) clearInterval(idleTimer)
   if (session.value?.status === 'active') learning.pauseSession(sessionId.value)
 })

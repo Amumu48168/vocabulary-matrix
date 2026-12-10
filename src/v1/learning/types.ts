@@ -39,6 +39,8 @@ export interface V1SessionWordResult {
   notebookNamesSnapshot: string[]
   result: V1FeedbackResult
   occurredAt: string
+  daySnapshot: string
+  eventId: string | null
   feedbackCount: number
   scoreBefore: number
   scoreAfter: number
@@ -69,6 +71,11 @@ export interface V1LearningSession {
   status: V1LearningSessionStatus
   startedAt: string
   endedAt: string | null
+  startDaySnapshot: string
+  endDaySnapshot: string | null
+  timezoneSnapshot: string
+  behaviorDays: string[]
+  autoPlaySnapshot: boolean
   activeMs: number
   timerStartedAt: string | null
   lastActivityAt: string | null
@@ -123,7 +130,16 @@ export interface V1LearningStoredState {
 }
 
 export interface V1FeedbackOutcome {
-  status: 'success' | 'failed' | 'duplicate' | 'takeover' | 'invalid-session' | 'not-current' | 'not-revealed'
+  status:
+    | 'success'
+    | 'failed'
+    | 'duplicate'
+    | 'lost-response'
+    | 'takeover'
+    | 'invalid-session'
+    | 'not-current'
+    | 'not-revealed'
   message?: string
   eventId?: string
+  result?: V1FeedbackResult
 }

@@ -307,6 +307,69 @@ const endedSession = await evaluate(`({
 })`)
 record('D3：提前结束活动会话后不能继续', !endedSession.active && endedSession.config, JSON.stringify(endedSession))
 
+// 响应丢失与稳定提交入口、有效时长可见
+await resetLearning()
+await navigate('/v1/learning')
+await clickVisibleText('自定义', '.v1-quantity-chip')
+await setInput('.v1-custom-quantity', '1')
+await sleep(150)
+await clickVisibleText('开始学习')
+await sleep(700)
+const lossSessionId = (await evaluate(`location.pathname`)).split('/').pop()
+const durationVisible = await evaluate(`document.querySelector('.v1-session-progress')?.innerText.includes('有效时长')`)
+record('D3：未完成会话有效时长可见', durationVisible)
+await click('.v1-reveal-button')
+await sleep(200)
+await click('.v1-session-debug summary')
+await sleep(120)
+await evaluate(`document.querySelectorAll('.v1-session-debug input')[1]?.click()`)
+await clickExactText('认识', '.v1-feedback-actions button')
+await sleep(450)
+const lostUi = await evaluate(`({
+  error: document.querySelector('.v1-session-error')?.innerText ?? '',
+  retry: Boolean([...document.querySelectorAll('.v1-session-error button')].find((node) => node.textContent.includes('重试确认'))),
+})`)
+record('D3：响应丢失显示真实重试入口', lostUi.error.includes('响应丢失') && lostUi.retry, JSON.stringify(lostUi))
+await clickVisibleText('重试确认')
+await sleep(600)
+const lostResolved = await evaluate(`(() => {
+  const b = window.__VM_V1_TEST__
+  const session = b.learning.getSession(${JSON.stringify(lossSessionId)})
+  return {
+    status: session?.status,
+    events: b.learning.stored.events.filter((event) => event.sessionId === ${JSON.stringify(lossSessionId)}).length,
+    results: session ? Object.keys(session.results).length : 0,
+    ended: Boolean(document.querySelector('.v1-session-ended')),
+  }
+})()`)
+record(
+  'D3：响应丢失重试不重复计分并推进完成',
+  lostResolved.status === 'completed' && lostResolved.events === 1 && lostResolved.results === 1 && lostResolved.ended,
+  JSON.stringify(lostResolved),
+)
+
+// 键盘只注册一次：一次按键不产生两份反馈
+await resetLearning()
+await navigate('/v1/learning')
+await clickVisibleText('自定义', '.v1-quantity-chip')
+await setInput('.v1-custom-quantity', '2')
+await sleep(150)
+await clickVisibleText('开始学习')
+await sleep(650)
+await click('.v1-reveal-button')
+await sleep(200)
+await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }))`)
+await sleep(450)
+await evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }))`)
+await sleep(450)
+const keyboardOnce = await evaluate(`(() => {
+  const b = window.__VM_V1_TEST__
+  const session = b.learning.activeSession
+  return { results: session ? Object.keys(session.results).length : -1, events: session ? b.learning.stored.events.filter((event) => event.sessionId === session.id).length : -1 }
+})()`)
+record('D3：键盘反馈一次只提交一份', keyboardOnce.results === 1 && keyboardOnce.events === 1, JSON.stringify(keyboardOnce))
+await evaluate(`(() => { const b = window.__VM_V1_TEST__; if (b.learning.activeSession) b.learning.endSession(b.learning.activeSession.id, 'test-cleanup') })()`)
+
 // 隔离持久化：新增词汇刷新后仍存在，学习状态与 V0.9 分离。
 await evaluate(`(() => {
   localStorage.removeItem('vm-prototype-state-v1')

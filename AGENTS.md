@@ -13,7 +13,7 @@ Vocabulary Matrix V1.0，当前处于 M2-D3 前端原型阶段。
 - 笔记本：`/v1/notebooks`
 - V0.9 入口：`/home`
 
-D1、D2 已获产品负责人有条件通过；D3 先完成 D2 遗留修复，再实现学习、复习、统计与历史原型，等待最终验收。
+D1、D2 已获产品负责人有条件通过；D3 先完成 D2 遗留修复，再实现学习、复习、统计与历史原型。D3 已按 Issue #3 定向复核完成衰减刷新、有效时长、历史日期、会话 owner/幂等、自动播放与 seed 边界修复，等待最终验收。
 
 ## 产品边界
 
@@ -28,7 +28,7 @@ D1、D2 已获产品负责人有条件通过；D3 先完成 D2 遗留修复，�
 ## 隔离模拟持久化
 
 - 词库模拟状态：`localStorage['vm-v1-library-v1']`，版本 1。
-- 学习状态：`localStorage['vm-v1-learning-v1']`，版本 1。
+- 学习状态：`localStorage['vm-v1-learning-v1']`，版本 2。
 - 设备标识：`sessionStorage['vm-v1-learning-device-v1']`。
 - 与 V0.9 的 `vm-prototype-state-v1`、主题 key 完全隔离，仅含合成数据。
 - 重置方式：开发测试桥 `window.__VM_V1_TEST__.library.resetSeed()` + `learning.resetAll()`；或在浏览器删除上述两个 V1 key 后刷新。
@@ -45,6 +45,9 @@ D1、D2 已获产品负责人有条件通过；D3 先完成 D2 遗留修复，�
 - 时间源统一通过学习 store；D3 测试使用确定性测试时钟。
 - 系统释义原文只读；分类笔记、模拟美式发音、短语/例句编辑保留 D2 规则。
 - 不伪造音频播放、真实学习成功、真实统计或服务写入。
+- 主动衰减由统一 `reconcileDecay` 刷新，不生成反馈事件；学习天数/连续天数只用有效反馈日。
+- 会话 owner 校验覆盖 reveal/skip/pause/end/autoplay；稳定 submission ID 保证重试幂等。
+- 会话保存开始日/行为日/时区快照；历史日期与热力图行为查询不随时区重算。
 
 ## D2 遗留要求
 
@@ -64,6 +67,7 @@ npm run d1:smoke
 npm run d2:smoke
 npm run d2:review
 npm run d3:rules
+npm run d3:review
 npm run d3:smoke
 npm run d1:contrast
 node scripts/smoke-test.mjs
@@ -95,7 +99,8 @@ node scripts/smoke-test.mjs
 - D2 冒烟：`scripts/d2-smoke.mjs`（42 项）
 - D2 定向复核：`scripts/d2-review-smoke.mjs`（28 项）
 - D3 规则：`scripts/d3-rules-test.mjs`（24 项）
-- D3 端到端：`scripts/d3-smoke.mjs`（20 项）
+- D3 定向复核：`scripts/d3-review-smoke.mjs`（19 项）
+- D3 端到端：`scripts/d3-smoke.mjs`（24 项）
 - 对比度：`scripts/d1-contrast.mjs`（19 项静态色值）
 - V0.9 回归：`scripts/smoke-test.mjs`（32 项）
 - D3 截图：`docs/v1/screenshots/d3/`
