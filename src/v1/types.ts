@@ -71,3 +71,85 @@ export interface V1TaskItem {
   updatedAt: string
   unread: boolean
 }
+
+
+export interface V1Definition {
+  id: string
+  text: string
+  source: string
+  order: number
+  deletedAt: string | null
+}
+
+export interface V1Phrase {
+  id: string
+  phrase: string
+  meaning: string
+  definitionId: string | null
+  deletedAt: string | null
+}
+
+export interface V1Example {
+  id: string
+  sentence: string
+  translation: string
+  definitionId: string | null
+  deletedAt: string | null
+}
+
+export interface V1WordSource {
+  id: string
+  title: string
+  location: string
+  excerpt: string
+}
+
+export interface V1NotebookLink {
+  notebookId: string
+  addedAt: string
+  removedAt: string | null
+}
+
+export interface V1Word {
+  id: string
+  term: string
+  partOfSpeech: string
+  pronunciation: string
+  definitions: V1Definition[]
+  phrases: V1Phrase[]
+  examples: V1Example[]
+  note: string
+  sources: V1WordSource[]
+  proficiency: V1ProficiencyLevel
+  score: number
+  mastered: boolean
+  notebookLinks: V1NotebookLink[]
+  addedAt: string
+  deletedAt: string | null
+}
+
+export interface V1Notebook {
+  id: string
+  name: string
+  description: string
+  color: string
+  icon: string
+  wordOrder: string[]
+  createdAt: string
+  updatedAt: string
+  deletedAt: string | null
+}
+
+export interface V1NotebookWord {
+  word: V1Word
+  addedAt: string
+}
+
+export interface V1ChildItem {
+  id: string
+  kind: 'definition' | 'phrase' | 'example'
+  label: string
+  detail: string
+  deletedAt: string | null
+  parentId: string
+}

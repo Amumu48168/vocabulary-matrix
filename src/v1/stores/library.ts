@@ -1,0 +1,652 @@
+import { computed, ref } from 'vue'
+import { defineStore } from 'pinia'
+import { V1_NOTEBOOKS, V1_VOCABULARY_SEED } from '@/v1/data/vocabulary.mock'
+import type {
+  V1ChildItem,
+  V1Definition,
+  V1Example,
+  V1Notebook,
+  V1NotebookWord,
+  V1Phrase,
+  V1VocabularyRow,
+  V1Word,
+  V1WordSource,
+} from '@/v1/types'
+
+const NOW = new Date('2026-12-10T10:00:00+08:00')
+const NOTEBOOK_COLORS = ['#DBEAFE', '#DCFCE7', '#FEF3C7', '#FCE7F3', '#E0E7FF']
+const NOTEBOOK_ICONS = ['Collection', 'Notebook', 'Reading', 'Document', 'FolderOpened']
+
+function isoDaysAgo(days: number): string {
+  const date = new Date(NOW)
+  date.setDate(date.getDate() - days)
+  return date.toISOString()
+}
+
+function nowIso(): string {
+  return new Date().toISOString()
+}
+
+function normalizedTerm(term: string): string {
+  return term.trim().toLowerCase()
+}
+
+function seedNotebooks(): V1Notebook[] {
+  return V1_NOTEBOOKS.map((notebook, index) => {
+    const linked = V1_VOCABULARY_SEED.filter((word) =>
+      word.notebooks.some((ref) => ref.id === notebook.id),
+    )
+    return {
+      id: notebook.id,
+      name: notebook.name,
+      description: ['阅读积累', '商务表达', '考试高频词', '课堂笔记', '跨文化表达'][index] ?? '模拟笔记本',
+      color: NOTEBOOK_COLORS[index % NOTEBOOK_COLORS.length],
+      icon: NOTEBOOK_ICONS[index % NOTEBOOK_ICONS.length],
+      wordOrder: linked.map((word) => word.id),
+      createdAt: isoDaysAgo(30 + index),
+      updatedAt: isoDaysAgo(index),
+      deletedAt: null,
+    }
+  })
+}
+
+function seedWords(): V1Word[] {
+  const words = V1_VOCABULARY_SEED.map((row, index) => {
+    const definitions: V1Definition[] = row.definition
+      ? [
+          {
+            id: `v1-def-${row.id}-1`,
+            text: row.definition,
+            source: '系统释义（模拟）',
+            order: 0,
+            deletedAt: null,
+          },
+        ]
+      : []
+    if (['ambiguous', 'mitigate', 'advocate', 'resilient'].includes(row.term)) {
+      definitions.push({
+        id: `v1-def-${row.id}-2`,
+        text: row.term === 'ambiguous' ? '存在两种或更多解释的' : '补充释义（模拟）',
+        source: '手动补充（模拟）',
+        order: 1,
+        deletedAt: null,
+      })
+    }
+    const sources: V1WordSource[] = row.notebooks.length
+      ? [
+          {
+            id: `v1-source-${row.id}`,
+            title: index % 2 === 0 ? '雅思阅读真题 · Passage 2' : 'The Economist · 2026-11',
+            location: `P${(index % 9) + 1} · 段落 ${(index % 4) + 1} · 句 ${(index % 3) + 1}`,
+            excerpt: `A simulated context excerpt containing "${row.term}".`,
+          },
+        ]
+      : []
+    return {
+      id: row.id,
+      term: row.term,
+      partOfSpeech: row.partOfSpeech,
+      pronunciation: `/${row.term}/`,
+      definitions,
+      phrases: row.definition && index < 8
+        ? [
+            {
+              id: `v1-phrase-${row.id}-1`,
+              phrase: `${row.term} in context`,
+              meaning: '模拟搭配：在语境中使用',
+              definitionId: definitions[0]?.id ?? null,
+              deletedAt: null,
+            },
+          ]
+        : [],
+      examples: row.definition && index < 8
+        ? [
+            {
+              id: `v1-example-${row.id}-1`,
+              sentence: `This is a simulated example using "${row.term}".`,
+              translation: '这是用于原型演示的模拟例句。',
+              definitionId: definitions[0]?.id ?? null,
+              deletedAt: null,
+            },
+          ]
+        : [],
+      note: '',
+      sources,
+      proficiency: row.proficiency,
+      score: row.score,
+      mastered: ['advocate', 'scrutinize', 'mitigate'].includes(row.term),
+      notebookLinks: row.notebooks.map((notebook) => ({
+        notebookId: notebook.id,
+        addedAt: row.addedAt,
+        removedAt: null,
+      })),
+      addedAt: row.addedAt,
+      deletedAt: null,
+    }
+  })
+
+  const trashed: V1Word[] = [
+    {
+      id: 'v1-trash-word-1',
+      term: 'obsolete',
+      partOfSpeech: 'adj.',
+      pronunciation: '/obsolete/',
+      definitions: [
+        {
+          id: 'v1-def-trash-1',
+          text: '过时的；不再使用的',
+          source: '模拟回收站数据',
+          order: 0,
+          deletedAt: null,
+        },
+      ],
+      phrases: [],
+      examples: [],
+      note: '',
+      sources: [],
+      proficiency: 1,
+      score: 24,
+      mastered: false,
+      notebookLinks: [],
+      addedAt: isoDaysAgo(18),
+      deletedAt: isoDaysAgo(3),
+    },
+    {
+      id: 'v1-trash-word-2',
+      term: 'redundant',
+      partOfSpeech: 'adj.',
+      pronunciation: '/redundant/',
+      definitions: [],
+      phrases: [],
+      examples: [],
+      note: '',
+      sources: [],
+      proficiency: 0,
+      score: 12,
+      mastered: false,
+      notebookLinks: [],
+      addedAt: isoDaysAgo(22),
+      deletedAt: isoDaysAgo(1),
+    },
+  ]
+  return [...words, ...trashed]
+}
+
+export const useV1LibraryStore = defineStore('v1-library', () => {
+  const words = ref<V1Word[]>(seedWords())
+  const notebooks = ref<V1Notebook[]>([
+    ...seedNotebooks(),
+    {
+      id: 'v1-trash-nb-1',
+      name: '旧版讲义生词',
+      description: '已删除的演示笔记本。',
+      color: '#F1F5F9',
+      icon: 'FolderOpened',
+      wordOrder: [],
+      createdAt: isoDaysAgo(40),
+      updatedAt: isoDaysAgo(6),
+      deletedAt: isoDaysAgo(2),
+    },
+  ])
+  const version = ref(0)
+
+  function bump(): void {
+    version.value += 1
+  }
+
+  const activeWords = computed(() => words.value.filter((word) => !word.deletedAt))
+  const trashedWords = computed(() => words.value.filter((word) => Boolean(word.deletedAt)))
+  const activeNotebooks = computed(() => notebooks.value.filter((notebook) => !notebook.deletedAt))
+  const trashedNotebooks = computed(() => notebooks.value.filter((notebook) => Boolean(notebook.deletedAt)))
+
+  function getWord(id: string): V1Word | undefined {
+    return words.value.find((word) => word.id === id)
+  }
+
+  function getNotebook(id: string): V1Notebook | undefined {
+    return notebooks.value.find((notebook) => notebook.id === id)
+  }
+
+  function activeDefinitions(word: V1Word): V1Definition[] {
+    return word.definitions.filter((item) => !item.deletedAt).sort((a, b) => a.order - b.order)
+  }
+
+  function activePhrases(word: V1Word): V1Phrase[] {
+    return word.phrases.filter((item) => !item.deletedAt)
+  }
+
+  function activeExamples(word: V1Word): V1Example[] {
+    return word.examples.filter((item) => !item.deletedAt)
+  }
+
+  function activeNotebookRefs(word: V1Word): Array<{ id: string; name: string }> {
+    return word.notebookLinks
+      .filter((link) => !link.removedAt)
+      .map((link) => notebooks.value.find((notebook) => notebook.id === link.notebookId && !notebook.deletedAt))
+      .filter((notebook): notebook is V1Notebook => Boolean(notebook))
+      .map((notebook) => ({ id: notebook.id, name: notebook.name }))
+  }
+
+  function toRow(word: V1Word): V1VocabularyRow {
+    return {
+      id: word.id,
+      term: word.term,
+      partOfSpeech: word.partOfSpeech,
+      definition: activeDefinitions(word)[0]?.text ?? '',
+      notebooks: activeNotebookRefs(word),
+      addedAt: word.addedAt,
+      proficiency: word.proficiency,
+      score: word.score,
+      sourceNote: word.sources[0]?.title ?? '模拟数据 · 手动添加',
+    }
+  }
+
+  const vocabularyRows = computed(() => activeWords.value.map(toRow))
+
+  function findActiveByTerm(term: string): V1Word | undefined {
+    const key = normalizedTerm(term)
+    return activeWords.value.find((word) => normalizedTerm(word.term) === key)
+  }
+
+  function findTrashedByTerm(term: string): V1Word | undefined {
+    const key = normalizedTerm(term)
+    return trashedWords.value.find((word) => normalizedTerm(word.term) === key)
+  }
+
+  function notebookWordCount(notebookId: string): number {
+    return words.value.filter(
+      (word) =>
+        !word.deletedAt &&
+        word.notebookLinks.some((link) => link.notebookId === notebookId && !link.removedAt),
+    ).length
+  }
+
+  function notebookWords(notebookId: string): V1NotebookWord[] {
+    const notebook = getNotebook(notebookId)
+    if (!notebook || notebook.deletedAt) return []
+    return notebook.wordOrder
+      .map((wordId) => {
+        const word = getWord(wordId)
+        const link = word?.notebookLinks.find(
+          (candidate) => candidate.notebookId === notebookId && !candidate.removedAt,
+        )
+        if (!word || word.deletedAt || !link) return null
+        return { word, addedAt: link.addedAt }
+      })
+      .filter((item): item is V1NotebookWord => Boolean(item))
+  }
+
+  function addNotebookLink(word: V1Word, notebookId: string): void {
+    const notebook = getNotebook(notebookId)
+    if (!notebook || notebook.deletedAt) return
+    word.notebookLinks.push({ notebookId, addedAt: nowIso(), removedAt: null })
+    if (!notebook.wordOrder.includes(word.id)) notebook.wordOrder.push(word.id)
+    notebook.updatedAt = nowIso()
+  }
+
+  function addWord(input: {
+    term: string
+    partOfSpeech: string
+    definitions: string[]
+    notebookId?: string | null
+    note?: string
+  }): { result: 'created' | 'duplicate'; wordId: string } {
+    const existing = findActiveByTerm(input.term)
+    if (existing) return { result: 'duplicate', wordId: existing.id }
+    const word: V1Word = {
+      id: `v1-word-local-${Date.now()}`,
+      term: input.term.trim(),
+      partOfSpeech: input.partOfSpeech.trim() || '—',
+      pronunciation: `/${input.term.trim()}/`,
+      definitions: input.definitions
+        .map((text, index) => ({
+          id: `v1-def-${Date.now()}-${index}`,
+          text: text.trim(),
+          source: '手动添加（模拟）',
+          order: index,
+          deletedAt: null,
+        }))
+        .filter((item) => Boolean(item.text)),
+      phrases: [],
+      examples: [],
+      note: input.note?.trim() ?? '',
+      sources: [],
+      proficiency: 0,
+      score: 0,
+      mastered: false,
+      notebookLinks: [],
+      addedAt: nowIso(),
+      deletedAt: null,
+    }
+    if (input.notebookId) addNotebookLink(word, input.notebookId)
+    words.value = [word, ...words.value]
+    bump()
+    return { result: 'created', wordId: word.id }
+  }
+
+  function mergeWord(wordId: string, input: { definitions: string[]; notebookIds?: string[]; note?: string }): void {
+    const word = getWord(wordId)
+    if (!word) return
+    const existing = new Set(word.definitions.filter((item) => !item.deletedAt).map((item) => item.text))
+    for (const text of input.definitions) {
+      const value = text.trim()
+      if (!value || existing.has(value)) continue
+      word.definitions.push({
+        id: `v1-def-${Date.now()}-${word.definitions.length}`,
+        text: value,
+        source: '合并补充（模拟）',
+        order: word.definitions.length,
+        deletedAt: null,
+      })
+      existing.add(value)
+    }
+    for (const notebookId of input.notebookIds ?? []) addWordToNotebook(wordId, notebookId)
+    if (input.note?.trim()) word.note = [word.note, input.note.trim()].filter(Boolean).join('\n')
+    bump()
+  }
+
+  function softDeleteWord(wordId: string): void {
+    const word = getWord(wordId)
+    if (word) word.deletedAt = nowIso()
+    bump()
+  }
+
+  function restoreWord(wordId: string): { result: 'restored' | 'conflict'; conflictId?: string } {
+    const word = getWord(wordId)
+    if (!word) return { result: 'conflict' }
+    const conflict = activeWords.value.find(
+      (candidate) => candidate.id !== wordId && normalizedTerm(candidate.term) === normalizedTerm(word.term),
+    )
+    if (conflict) return { result: 'conflict', conflictId: conflict.id }
+    word.deletedAt = null
+    bump()
+    return { result: 'restored' }
+  }
+
+  function permanentDeleteWord(wordId: string): void {
+    const word = getWord(wordId)
+    if (!word) return
+    for (const notebook of notebooks.value) notebook.wordOrder = notebook.wordOrder.filter((id) => id !== wordId)
+    words.value = words.value.filter((item) => item.id !== wordId)
+    bump()
+  }
+
+  function createNotebook(input: { name: string; description: string; color: string; icon: string }): V1Notebook {
+    const notebook: V1Notebook = {
+      id: `v1-nb-local-${Date.now()}`,
+      name: input.name.trim(),
+      description: input.description.trim(),
+      color: input.color,
+      icon: input.icon,
+      wordOrder: [],
+      createdAt: nowIso(),
+      updatedAt: nowIso(),
+      deletedAt: null,
+    }
+    notebooks.value = [notebook, ...notebooks.value]
+    bump()
+    return notebook
+  }
+
+  function updateNotebook(id: string, input: Partial<Pick<V1Notebook, 'name' | 'description' | 'color' | 'icon'>>): void {
+    const notebook = getNotebook(id)
+    if (!notebook) return
+    Object.assign(notebook, input, { updatedAt: nowIso() })
+    bump()
+  }
+
+  function softDeleteNotebook(id: string): void {
+    const notebook = getNotebook(id)
+    if (notebook) notebook.deletedAt = nowIso()
+    bump()
+  }
+
+  function restoreNotebook(id: string): void {
+    const notebook = getNotebook(id)
+    if (notebook) notebook.deletedAt = null
+    bump()
+  }
+
+  function permanentDeleteNotebook(id: string): void {
+    notebooks.value = notebooks.value.filter((notebook) => notebook.id !== id)
+    for (const word of words.value) {
+      word.notebookLinks = word.notebookLinks.filter((link) => link.notebookId !== id)
+    }
+    bump()
+  }
+
+  function addWordToNotebook(wordId: string, notebookId: string): { result: 'added' | 'duplicate' } {
+    const word = getWord(wordId)
+    const notebook = getNotebook(notebookId)
+    if (!word || !notebook || notebook.deletedAt) return { result: 'duplicate' }
+    if (word.notebookLinks.some((link) => link.notebookId === notebookId && !link.removedAt)) {
+      return { result: 'duplicate' }
+    }
+    addNotebookLink(word, notebookId)
+    bump()
+    return { result: 'added' }
+  }
+
+  function removeWordFromNotebook(wordId: string, notebookId: string): void {
+    const word = getWord(wordId)
+    const notebook = getNotebook(notebookId)
+    if (!word || !notebook) return
+    const link = word.notebookLinks.find((item) => item.notebookId === notebookId && !item.removedAt)
+    if (link) link.removedAt = nowIso()
+    notebook.wordOrder = notebook.wordOrder.filter((id) => id !== wordId)
+    notebook.updatedAt = nowIso()
+    bump()
+  }
+
+  function moveNotebookWord(notebookId: string, wordId: string, direction: -1 | 1): void {
+    const notebook = getNotebook(notebookId)
+    if (!notebook) return
+    const index = notebook.wordOrder.indexOf(wordId)
+    const next = index + direction
+    if (index < 0 || next < 0 || next >= notebook.wordOrder.length) return
+    ;[notebook.wordOrder[index], notebook.wordOrder[next]] = [notebook.wordOrder[next], notebook.wordOrder[index]]
+    bump()
+  }
+
+  function addDefinition(wordId: string, text: string): V1Definition | undefined {
+    const word = getWord(wordId)
+    if (!word || !text.trim()) return undefined
+    const definition: V1Definition = {
+      id: `v1-def-local-${Date.now()}`,
+      text: text.trim(),
+      source: '手动添加（模拟）',
+      order: word.definitions.length,
+      deletedAt: null,
+    }
+    word.definitions.push(definition)
+    bump()
+    return definition
+  }
+
+  function updateDefinition(wordId: string, definitionId: string, text: string): void {
+    const definition = getWord(wordId)?.definitions.find((item) => item.id === definitionId)
+    if (definition && text.trim()) {
+      definition.text = text.trim()
+      bump()
+    }
+  }
+
+  function reorderDefinition(wordId: string, definitionId: string, direction: -1 | 1): void {
+    const word = getWord(wordId)
+    if (!word) return
+    const active = activeDefinitions(word)
+    const index = active.findIndex((item) => item.id === definitionId)
+    const next = index + direction
+    if (index < 0 || next < 0 || next >= active.length) return
+    const order = active[index].order
+    active[index].order = active[next].order
+    active[next].order = order
+    bump()
+  }
+
+  function softDeleteDefinition(wordId: string, definitionId: string): void {
+    const word = getWord(wordId)
+    const definition = word?.definitions.find((item) => item.id === definitionId)
+    if (!word || !definition) return
+    definition.deletedAt = nowIso()
+    for (const phrase of word.phrases) if (phrase.definitionId === definitionId) phrase.definitionId = null
+    for (const example of word.examples) if (example.definitionId === definitionId) example.definitionId = null
+    bump()
+  }
+
+  function restoreDefinition(wordId: string, definitionId: string): void {
+    const definition = getWord(wordId)?.definitions.find((item) => item.id === definitionId)
+    if (definition) definition.deletedAt = null
+    bump()
+  }
+
+  function permanentDeleteDefinition(wordId: string, definitionId: string): void {
+    const word = getWord(wordId)
+    if (word) word.definitions = word.definitions.filter((item) => item.id !== definitionId)
+    bump()
+  }
+
+  function addPhrase(wordId: string, phrase: string, meaning: string, definitionId: string | null): void {
+    const word = getWord(wordId)
+    if (!word || !phrase.trim()) return
+    word.phrases.push({
+      id: `v1-phrase-local-${Date.now()}`,
+      phrase: phrase.trim(),
+      meaning: meaning.trim(),
+      definitionId,
+      deletedAt: null,
+    })
+    bump()
+  }
+
+  function addExample(wordId: string, sentence: string, translation: string, definitionId: string | null): void {
+    const word = getWord(wordId)
+    if (!word || !sentence.trim()) return
+    word.examples.push({
+      id: `v1-example-local-${Date.now()}`,
+      sentence: sentence.trim(),
+      translation: translation.trim(),
+      definitionId,
+      deletedAt: null,
+    })
+    bump()
+  }
+
+  function softDeletePhrase(wordId: string, phraseId: string): void {
+    const phrase = getWord(wordId)?.phrases.find((item) => item.id === phraseId)
+    if (phrase) phrase.deletedAt = nowIso()
+    bump()
+  }
+
+  function softDeleteExample(wordId: string, exampleId: string): void {
+    const example = getWord(wordId)?.examples.find((item) => item.id === exampleId)
+    if (example) example.deletedAt = nowIso()
+    bump()
+  }
+
+  function restoreChild(wordId: string, kind: V1ChildItem['kind'], childId: string): void {
+    const word = getWord(wordId)
+    if (!word || word.deletedAt) return
+    const collection = kind === 'definition' ? word.definitions : kind === 'phrase' ? word.phrases : word.examples
+    const child = collection.find((item) => item.id === childId)
+    if (child) child.deletedAt = null
+    bump()
+  }
+
+  function permanentDeleteChild(wordId: string, kind: V1ChildItem['kind'], childId: string): void {
+    const word = getWord(wordId)
+    if (!word) return
+    if (kind === 'definition') word.definitions = word.definitions.filter((item) => item.id !== childId)
+    if (kind === 'phrase') word.phrases = word.phrases.filter((item) => item.id !== childId)
+    if (kind === 'example') word.examples = word.examples.filter((item) => item.id !== childId)
+    bump()
+  }
+
+  function updateNote(wordId: string, note: string): void {
+    const word = getWord(wordId)
+    if (word) {
+      word.note = note
+      bump()
+    }
+  }
+
+  function childTrash(wordId: string): V1ChildItem[] {
+    const word = getWord(wordId)
+    if (!word) return []
+    return [
+      ...word.definitions.filter((item) => item.deletedAt).map((item) => ({
+        id: item.id,
+        kind: 'definition' as const,
+        label: item.text,
+        detail: item.source,
+        deletedAt: item.deletedAt,
+        parentId: word.id,
+      })),
+      ...word.phrases.filter((item) => item.deletedAt).map((item) => ({
+        id: item.id,
+        kind: 'phrase' as const,
+        label: item.phrase,
+        detail: item.meaning,
+        deletedAt: item.deletedAt,
+        parentId: word.id,
+      })),
+      ...word.examples.filter((item) => item.deletedAt).map((item) => ({
+        id: item.id,
+        kind: 'example' as const,
+        label: item.sentence,
+        detail: item.translation,
+        deletedAt: item.deletedAt,
+        parentId: word.id,
+      })),
+    ]
+  }
+
+  return {
+    words,
+    notebooks,
+    version,
+    activeWords,
+    trashedWords,
+    activeNotebooks,
+    trashedNotebooks,
+    vocabularyRows,
+    getWord,
+    getNotebook,
+    activeDefinitions,
+    activePhrases,
+    activeExamples,
+    activeNotebookRefs,
+    toRow,
+    findActiveByTerm,
+    findTrashedByTerm,
+    notebookWordCount,
+    notebookWords,
+    addWord,
+    mergeWord,
+    softDeleteWord,
+    restoreWord,
+    permanentDeleteWord,
+    createNotebook,
+    updateNotebook,
+    softDeleteNotebook,
+    restoreNotebook,
+    permanentDeleteNotebook,
+    addWordToNotebook,
+    removeWordFromNotebook,
+    moveNotebookWord,
+    addDefinition,
+    updateDefinition,
+    reorderDefinition,
+    softDeleteDefinition,
+    restoreDefinition,
+    permanentDeleteDefinition,
+    addPhrase,
+    addExample,
+    softDeletePhrase,
+    softDeleteExample,
+    restoreChild,
+    permanentDeleteChild,
+    updateNote,
+    childTrash,
+  }
+})

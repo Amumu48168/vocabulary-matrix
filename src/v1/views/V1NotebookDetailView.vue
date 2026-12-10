@@ -1,0 +1,236 @@
+<template>
+  <section v-if="notebook" class="v1-page v1-notebook-detail-page">
+    <header class="v1-notebook-detail-head">
+      <button type="button" class="v1-button v1-button--ghost" @click="router.push('/v1/notebooks')">← 返回笔记本</button>
+      <div class="v1-notebook-title-row">
+        <span class="v1-notebook-title-icon" :style="{ background: notebook.color }">
+          <el-icon><component :is="iconOf(notebook.icon)" /></el-icon>
+        </span>
+        <div>
+          <h1>{{ notebook.name }}</h1>
+          <p>{{ notebook.description || '暂无描述' }}</p>
+        </div>
+      </div>
+      <div class="v1-page-actions">
+        <button type="button" class="v1-button v1-button--secondary" @click="openAddDialog">添加已有词汇</button>
+        <button type="button" class="v1-button v1-button--ghost" @click="startLearning">开始学习</button>
+        <button type="button" class="v1-button v1-button--danger-ghost" @click="deleteNotebook">删除笔记本</button>
+      </div>
+    </header>
+
+    <div class="v1-notebook-detail-meta">
+      <span>{{ linkedWords.length }} 个有效词汇</span>
+      <span>更新于 {{ formatDate(notebook.updatedAt) }}</span>
+      <span class="v1-mock-note">模拟数据 · D2 原型</span>
+    </div>
+
+    <div class="v1-notebook-table-panel">
+      <div v-if="linkedWords.length" class="v1-notebook-table-wrap">
+        <table class="v1-table v1-notebook-table">
+          <thead>
+            <tr>
+              <th scope="col">词汇</th>
+              <th scope="col">词性</th>
+              <th scope="col">第一条有效释义</th>
+              <th scope="col">熟练度</th>
+              <th scope="col">加入时间</th>
+              <th scope="col" class="v1-actions-head">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(item, index) in linkedWords"
+              :key="item.word.id"
+              tabindex="0"
+              @click="openWord(item.word.id)"
+              @keydown.enter.prevent="openWord(item.word.id)"
+            >
+              <td><strong>{{ item.word.term }}</strong></td>
+              <td class="v1-pos">{{ item.word.partOfSpeech }}</td>
+              <td class="v1-definition">
+                <span v-if="definitionOf(item.word.id)">{{ definitionOf(item.word.id) }}</span>
+                <span v-else class="v1-empty-def">待补充释义</span>
+              </td>
+              <td><V1ProficiencyMark :level="item.word.proficiency" :score="item.word.score" /></td>
+              <td class="v1-date">{{ formatDate(item.addedAt) }}</td>
+              <td class="v1-actions-cell" @click.stop>
+                <button type="button" class="v1-text-button" :disabled="index === 0" aria-label="上移" @click="store.moveNotebookWord(notebook.id, item.word.id, -1)">↑</button>
+                <button type="button" class="v1-text-button" :disabled="index === linkedWords.length - 1" aria-label="下移" @click="store.moveNotebookWord(notebook.id, item.word.id, 1)">↓</button>
+                <button type="button" class="v1-text-button" @click="removeLink(item.word.id)">移除</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <V1StatusState
+        v-else
+        type="empty"
+        title="这个笔记本还是空的"
+        description="从个人词库添加已有词汇；同一个词汇可以属于多个笔记本。"
+      >
+        <button type="button" class="v1-button v1-button--primary" @click="openAddDialog">添加已有词汇</button>
+      </V1StatusState>
+    </div>
+
+    <el-dialog v-model="addDialogOpen" title="添加已有词汇" width="560px" class="v1-dialog">
+      <label class="v1-search v1-add-word-search">
+        <el-icon><Search /></el-icon>
+        <input v-model="addQuery" type="search" placeholder="搜索个人词库" />
+      </label>
+      <div class="v1-candidate-list">
+        <button
+          v-for="word in addCandidates"
+          :key="word.id"
+          type="button"
+          class="v1-candidate"
+          @click="addWordToNotebook(word.id)"
+        >
+          <span><strong>{{ word.term }}</strong><em>{{ word.partOfSpeech }}</em></span>
+          <span>{{ firstDefinition(word.id) || '待补充释义' }}</span>
+          <span class="v1-text-button">添加</span>
+        </button>
+        <p v-if="!addCandidates.length" class="v1-empty-detail">没有可添加的词汇；可能已在本笔记本中。</p>
+      </div>
+      <template #footer>
+        <button type="button" class="v1-button v1-button--ghost" @click="addDialogOpen = false">关闭</button>
+      </template>
+    </el-dialog>
+
+    <V1WordDetailDrawer v-model="wordDrawerOpen" :word-id="activeWordId" @changed="refresh" />
+  </section>
+
+  <section v-else class="v1-page">
+    <V1StatusState type="empty" title="笔记本不存在" description="它可能已经被删除。">
+      <button type="button" class="v1-button v1-button--primary" @click="router.push('/v1/notebooks')">返回列表</button>
+    </V1StatusState>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import {
+  Collection,
+  Document,
+  FolderOpened,
+  Notebook,
+  Search,
+  Reading,
+} from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useV1LibraryStore } from '@/v1/stores/library'
+import type { V1Word } from '@/v1/types'
+import V1ProficiencyMark from '@/v1/components/common/V1ProficiencyMark.vue'
+import V1StatusState from '@/v1/components/common/V1StatusState.vue'
+import V1WordDetailDrawer from '@/v1/components/vocabulary/V1WordDetailDrawer.vue'
+
+const route = useRoute()
+const router = useRouter()
+const store = useV1LibraryStore()
+const addDialogOpen = ref(false)
+const addQuery = ref('')
+const wordDrawerOpen = ref(false)
+const activeWordId = ref('')
+
+const ICONS = [
+  { name: 'Collection', component: Collection },
+  { name: 'Notebook', component: Notebook },
+  { name: 'Reading', component: Reading },
+  { name: 'Document', component: Document },
+  { name: 'FolderOpened', component: FolderOpened },
+]
+const iconMap = new Map(ICONS.map((item) => [item.name, item.component]))
+
+const notebook = computed(() => {
+  const id = String(route.params.notebookId ?? '')
+  const value = store.getNotebook(id)
+  return value && !value.deletedAt ? value : undefined
+})
+const linkedWords = computed(() => (notebook.value ? store.notebookWords(notebook.value.id) : []))
+const linkedIds = computed(() => new Set(linkedWords.value.map((item) => item.word.id)))
+const addCandidates = computed(() => {
+  const q = addQuery.value.trim().toLowerCase()
+  return store.activeWords
+    .filter((word) => !linkedIds.value.has(word.id))
+    .filter((word) => !q || `${word.term} ${word.partOfSpeech}`.toLowerCase().includes(q))
+    .slice(0, 30)
+})
+
+function iconOf(name: string): (typeof ICONS)[number]['component'] {
+  return iconMap.get(name) ?? Collection
+}
+
+function firstDefinition(wordId: string): string {
+  const word = store.getWord(wordId)
+  return word ? store.activeDefinitions(word)[0]?.text ?? '' : ''
+}
+
+function definitionOf(wordId: string): string {
+  return firstDefinition(wordId)
+}
+
+function formatDate(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function openAddDialog(): void {
+  addQuery.value = ''
+  addDialogOpen.value = true
+}
+
+function addWordToNotebook(wordId: string): void {
+  if (!notebook.value) return
+  const result = store.addWordToNotebook(wordId, notebook.value.id)
+  if (result.result === 'duplicate') {
+    ElMessage.info('该词汇已经在这个笔记本中')
+    return
+  }
+  ElMessage.success('已添加关联（模拟）')
+  addDialogOpen.value = false
+}
+
+function openWord(wordId: string): void {
+  activeWordId.value = wordId
+  wordDrawerOpen.value = true
+}
+
+function refresh(): void {
+  // store 是响应式共享数据；保留入口供子组件事件触发刷新语义。
+}
+
+async function removeLink(wordId: string): Promise<void> {
+  if (!notebook.value) return
+  try {
+    await ElMessageBox.confirm('只移除当前笔记本关联，不会删除个人词库词汇。确认移除？', '移除关联', {
+      type: 'warning',
+      confirmButtonText: '移除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  store.removeWordFromNotebook(wordId, notebook.value.id)
+  ElMessage.success('关联已移除（模拟）')
+}
+
+function startLearning(): void {
+  ElMessage.info('学习中心将在 D3 实现；当前不伪造学习成功。')
+}
+
+async function deleteNotebook(): Promise<void> {
+  if (!notebook.value) return
+  try {
+    await ElMessageBox.confirm('笔记本会进入回收站，词汇本身保留在个人词库。确认删除？', '删除笔记本', {
+      type: 'warning',
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+  store.softDeleteNotebook(notebook.value.id)
+  void router.push('/v1/notebooks')
+}
+</script>

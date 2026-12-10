@@ -90,7 +90,7 @@ const navItems = [
 ]
 
 function isActive(path: string): boolean {
-  return route.path === path
+  return route.path === path || route.path.startsWith(`${path}/`)
 }
 
 function handleNavigate(): void {

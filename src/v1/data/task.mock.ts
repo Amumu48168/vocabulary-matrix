@@ -17,7 +17,7 @@ export const V1_TASKS: V1TaskItem[] = [
   },
   {
     id: 'v1-task-02',
-    title: '学术写作高频词.docx',
+    title: '学术写作高频词.txt',
     type: '提取',
     stage: '提取候选词',
     state: 'running',
@@ -27,7 +27,7 @@ export const V1_TASKS: V1TaskItem[] = [
   },
   {
     id: 'v1-task-03',
-    title: '商务英语术语表.xlsx',
+    title: '商务英语术语表.txt',
     type: '导入',
     stage: '等待确认',
     state: 'action',

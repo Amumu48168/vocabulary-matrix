@@ -2,28 +2,17 @@
   <section class="v1-page v1-vocabulary">
     <header class="v1-page-head">
       <div>
-        <div class="v1-page-kicker">个人词库 · IA-V04 · D1 验证载体</div>
         <h1>个人词库 <span class="v1-page-count">{{ sourceTotal }}</span></h1>
-        <p>紧凑表格、跨页选择、批量操作与状态反馈的 D1 设计验证。</p>
+        <p>搜索、筛选并维护你的个人词汇。</p>
       </div>
-      <button type="button" class="v1-button v1-button--primary" @click="openAddDialog">
-        <el-icon><Plus /></el-icon>
-        添加词汇
-      </button>
+      <div class="v1-page-actions">
+        <button type="button" class="v1-button v1-button--ghost" @click="openTrash">词汇回收站</button>
+        <button type="button" class="v1-button v1-button--primary" @click="addDialogOpen = true">
+          <el-icon><Plus /></el-icon>
+          添加词汇
+        </button>
+      </div>
     </header>
-
-    <details class="v1-demo-panel">
-      <summary>演示状态控制（仅原型）</summary>
-      <p>这些切换只影响模拟数据视图，不会连接后端，也不代表真实业务成功。</p>
-      <div class="v1-demo-actions">
-        <button type="button" class="v1-button v1-button--ghost" @click="setScenario('normal')">正常数据</button>
-        <button type="button" class="v1-button v1-button--ghost" @click="setScenario('loading')">加载中</button>
-        <button type="button" class="v1-button v1-button--ghost" @click="setScenario('error')">加载失败</button>
-        <button type="button" class="v1-button v1-button--ghost" @click="setScenario('empty')">真实空态</button>
-        <button type="button" class="v1-button v1-button--ghost" @click="showNoMatch">无匹配</button>
-        <button type="button" class="v1-button v1-button--ghost" @click="selectFiveForDemo">选中 5 条（批量演示）</button>
-      </div>
-    </details>
 
     <div class="v1-toolbar" aria-label="词库筛选">
       <label class="v1-search">
@@ -31,7 +20,6 @@
         <span class="v1-sr-only">搜索词汇</span>
         <input v-model="query" type="search" placeholder="搜索词汇、释义或笔记本" autocomplete="off" />
       </label>
-
       <label class="v1-select-control">
         <span class="v1-sr-only">词性筛选</span>
         <select v-model="partOfSpeech">
@@ -39,7 +27,6 @@
           <option v-for="pos in posOptions" :key="pos" :value="pos">{{ pos }}</option>
         </select>
       </label>
-
       <label class="v1-select-control">
         <span class="v1-sr-only">熟练度筛选</span>
         <select v-model="proficiencyFilter">
@@ -49,19 +36,14 @@
           </option>
         </select>
       </label>
-
       <label class="v1-select-control">
         <span class="v1-sr-only">笔记本筛选</span>
         <select v-model="notebookFilter">
           <option value="all">全部笔记本</option>
-          <option v-for="notebook in V1_NOTEBOOKS" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
+          <option v-for="notebook in store.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
         </select>
       </label>
-
-      <button type="button" class="v1-button v1-button--ghost v1-clear-filter" @click="clearFilters">
-        重置
-      </button>
-
+      <button type="button" class="v1-button v1-button--ghost v1-clear-filter" @click="clearFilters">重置</button>
       <label class="v1-select-control v1-sort-control">
         <span class="v1-sr-only">排序</span>
         <select v-model="sortDirection">
@@ -69,35 +51,34 @@
           <option value="oldest">添加时间 · 旧 → 新</option>
         </select>
       </label>
+      <details class="v1-demo-panel">
+        <summary>调试控制</summary>
+        <div class="v1-demo-popover">
+          <p>仅原型：以下切换不会连接后端，也不代表真实业务成功。</p>
+          <div class="v1-demo-actions">
+            <button type="button" class="v1-button v1-button--ghost" @click="setScenario('normal')">正常数据</button>
+            <button type="button" class="v1-button v1-button--ghost" @click="setScenario('loading')">加载中</button>
+            <button type="button" class="v1-button v1-button--ghost" @click="setScenario('error')">加载失败</button>
+            <button type="button" class="v1-button v1-button--ghost" @click="setScenario('empty')">真实空态</button>
+            <button type="button" class="v1-button v1-button--ghost" @click="showNoMatch">无匹配</button>
+            <button type="button" class="v1-button v1-button--ghost" @click="selectFiveForDemo">选中 5 条（批量演示）</button>
+          </div>
+        </div>
+      </details>
     </div>
 
-    <V1SelectionBar
-      v-if="selectedCount > 0"
-      :count="selectedCount"
-      @clear="clearSelection"
-      @batch="openBatchDialog"
-    />
+    <V1SelectionBar v-if="selectedCount > 0" :count="selectedCount" @clear="clearSelection" @batch="openBatchDialog" />
 
     <div class="v1-vocabulary-body">
-      <V1StatusState
-        v-if="loading"
-        type="loading"
-        title="正在加载模拟词库"
-      />
-      <V1StatusState
-        v-else-if="error"
-        type="error"
-        title="词库加载失败"
-        :description="error"
-        @retry="retryLoad"
-      />
+      <V1StatusState v-if="loading" type="loading" title="正在加载模拟词库" />
+      <V1StatusState v-else-if="error" type="error" title="词库加载失败" :description="error" @retry="retryLoad" />
       <V1StatusState
         v-else-if="rows.length === 0"
         :type="sourceTotal === 0 ? 'empty' : 'no-match'"
         :title="sourceTotal === 0 ? '个人词库还是空的' : '没有匹配的词汇'"
         :description="
           sourceTotal === 0
-            ? '添加第一条词汇，或用演示状态查看加载、空态与错误。'
+            ? '添加第一条词汇，或用调试控制查看加载、空态与错误。'
             : '尝试调整搜索或筛选条件；清除筛选后可恢复完整列表。'
         "
       >
@@ -105,7 +86,6 @@
           清除筛选
         </button>
       </V1StatusState>
-
       <div v-else class="v1-table-panel">
         <V1VocabularyTable
           :rows="rows"
@@ -115,9 +95,7 @@
           @toggle-page="togglePage"
         />
         <footer class="v1-table-foot">
-          <span>
-            当前第 {{ page }} / {{ pageCount }} 页 · 匹配 {{ total }} 条 · 每页 50 条
-          </span>
+          <span>当前第 {{ page }} / {{ pageCount }} 页 · 匹配 {{ total }} 条 · 每页 50 条</span>
           <el-pagination
             v-if="total > PAGE_SIZE"
             :current-page="page"
@@ -131,95 +109,16 @@
       </div>
     </div>
 
-    <el-dialog
-      v-model="addDialogOpen"
-      title="添加词汇"
-      width="480px"
-      :close-on-click-modal="false"
-      class="v1-dialog"
-    >
-      <p class="v1-dialog-hint">D1 仅验证弹窗和模拟保存；真实词库写入属于 D2。</p>
-      <form class="v1-form" @submit.prevent="submitAdd">
-        <label class="v1-form-row">
-          <span>词汇</span>
-          <input v-model="addForm.term" required placeholder="例如：resilient" />
-        </label>
-        <label class="v1-form-row">
-          <span>词性</span>
-          <input v-model="addForm.partOfSpeech" placeholder="例如：adj." />
-        </label>
-        <label class="v1-form-row">
-          <span>释义</span>
-          <textarea v-model="addForm.definition" rows="3" placeholder="第一条有效释义" />
-        </label>
-        <p v-if="addError" class="v1-form-error">{{ addError }}</p>
-      </form>
-      <template #footer>
-        <button type="button" class="v1-button v1-button--ghost" :disabled="addSaving" @click="addDialogOpen = false">
-          取消
-        </button>
-        <button type="button" class="v1-button v1-button--primary" :disabled="addSaving" @click="submitAdd">
-          {{ addSaving ? '模拟保存中…' : '保存（模拟）' }}
-        </button>
-      </template>
-    </el-dialog>
+    <V1AddWordDialog v-model="addDialogOpen" @saved="handleWordSaved" />
+    <V1WordDetailDrawer v-model="drawerOpen" :word-id="activeWordId" @changed="handleWordChanged" />
 
-    <el-drawer
-      v-model="drawerOpen"
-      size="400px"
-      :with-header="false"
-      direction="rtl"
-      class="v1-drawer v1-word-drawer"
-    >
-      <div v-if="activeRow" class="v1-drawer-inner">
-        <header class="v1-drawer-head">
-          <div>
-            <div class="v1-page-kicker">词汇详情 · D1 交互验证</div>
-            <h2>{{ activeRow.term }}</h2>
-            <p>{{ activeRow.partOfSpeech || '词性待补充' }}</p>
-          </div>
-          <button type="button" class="v1-icon-button" aria-label="关闭词汇详情" @click="drawerOpen = false">
-            <el-icon><Close /></el-icon>
-          </button>
-        </header>
-
-        <div class="v1-detail-block">
-          <span class="v1-field-label">熟练度（五级）</span>
-          <V1ProficiencyMark :level="activeRow.proficiency" :score="activeRow.score" />
-          <div class="v1-score-line">
-            <span>{{ proficiencyMeta(activeRow.proficiency).label }}</span>
-            <strong>{{ activeRow.score }}<small>/100</small></strong>
-          </div>
-        </div>
-
-        <div class="v1-detail-block">
-          <span class="v1-field-label">第一条有效释义</span>
-          <p :class="{ 'v1-empty-def': !activeRow.definition }">
-            {{ activeRow.definition || '待补充释义' }}
-          </p>
-        </div>
-
-        <div class="v1-detail-block">
-          <span class="v1-field-label">关联笔记本</span>
-          <p>{{ activeRow.notebooks.length ? activeRow.notebooks.map((item) => item.name).join('、') : '未关联' }}</p>
-        </div>
-
-        <div class="v1-detail-block">
-          <span class="v1-field-label">添加时间</span>
-          <p>{{ formatDate(activeRow.addedAt) }}</p>
-        </div>
-
-        <p class="v1-drawer-note">{{ activeRow.sourceNote }} · 详情抽屉保留列表搜索、筛选、排序和滚动位置；完整编辑在 D2。</p>
-      </div>
-    </el-drawer>
-
-    <el-dialog
-      v-model="batchDialogOpen"
-      title="批量加入笔记本 · 模拟结果"
-      width="640px"
-      :close-on-click-modal="false"
-      class="v1-dialog"
-    >
+    <el-dialog v-model="batchDialogOpen" title="批量加入笔记本 · 模拟结果" width="640px" :close-on-click-modal="false" class="v1-dialog">
+      <label class="v1-form-row v1-batch-target">
+        <span>目标笔记本</span>
+        <select v-model="batchTargetNotebook">
+          <option v-for="notebook in store.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
+        </select>
+      </label>
       <div v-if="batchLoading" class="v1-batch-loading">正在模拟处理 5 条记录…</div>
       <template v-else-if="batchResult">
         <div class="v1-batch-counts">
@@ -227,7 +126,7 @@
           <span class="failure">失败 {{ batchResult.failure }}</span>
           <span class="skipped">跳过 {{ batchResult.skipped }}</span>
         </div>
-        <p class="v1-dialog-hint">结果只用于验证部分成功、失败明细和重试入口，不写入任何真实数据。</p>
+        <p class="v1-dialog-hint">D2 仍为模拟结果；成功后关系变化不会伪造为真实后端写入。</p>
         <ul class="v1-batch-list">
           <li v-for="item in batchResult.items" :key="item.id">
             <span>{{ item.term }}</span>
@@ -238,13 +137,7 @@
       </template>
       <template #footer>
         <button type="button" class="v1-button v1-button--ghost" @click="batchDialogOpen = false">关闭</button>
-        <button
-          v-if="batchResult && batchResult.failure > 0"
-          type="button"
-          class="v1-button v1-button--primary"
-          :disabled="batchLoading"
-          @click="retryBatch"
-        >
+        <button v-if="batchResult && batchResult.failure > 0" type="button" class="v1-button v1-button--primary" @click="retryBatch">
           仅重试失败项
         </button>
       </template>
@@ -253,16 +146,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Close, Plus, Search } from '@element-plus/icons-vue'
-import { V1_PROFICIENCY_META, proficiencyMeta } from '@/v1/proficiency'
-import {
-  addMockVocabulary,
-  fetchVocabularyPage,
-  simulateBatchAdd,
-} from '@/v1/services/vocabularyService'
-import { V1_NOTEBOOKS, V1_PART_OF_SPEECH_OPTIONS } from '@/v1/data/vocabulary.mock'
+import { Plus, Search } from '@element-plus/icons-vue'
+import { V1_PROFICIENCY_META } from '@/v1/proficiency'
+import { simulateBatchAdd } from '@/v1/services/vocabularyService'
+import { V1_PART_OF_SPEECH_OPTIONS } from '@/v1/data/vocabulary.mock'
+import { useV1LibraryStore } from '@/v1/stores/library'
 import type {
   V1BatchItemStatus,
   V1BatchResult,
@@ -271,12 +162,15 @@ import type {
   V1VocabularyRow,
   V1VocabularySortDirection,
 } from '@/v1/types'
-import V1ProficiencyMark from '@/v1/components/common/V1ProficiencyMark.vue'
-import V1StatusState from '@/v1/components/common/V1StatusState.vue'
+import V1AddWordDialog from '@/v1/components/vocabulary/V1AddWordDialog.vue'
 import V1SelectionBar from '@/v1/components/vocabulary/V1SelectionBar.vue'
+import V1StatusState from '@/v1/components/common/V1StatusState.vue'
 import V1VocabularyTable from '@/v1/components/vocabulary/V1VocabularyTable.vue'
+import V1WordDetailDrawer from '@/v1/components/vocabulary/V1WordDetailDrawer.vue'
 
 const PAGE_SIZE = 50
+const store = useV1LibraryStore()
+const router = useRouter()
 
 const query = ref('')
 const partOfSpeech = ref('all')
@@ -285,60 +179,66 @@ const notebookFilter = ref('all')
 const sortDirection = ref<V1VocabularySortDirection>('newest')
 const page = ref(1)
 const scenario = ref<V1DemoScenario>('normal')
-
 const rows = ref<V1VocabularyRow[]>([])
 const total = ref(0)
-const sourceTotal = ref(0)
 const loading = ref(true)
 const error = ref('')
+const sourceTotal = computed(() => (scenario.value === 'empty' ? 0 : store.activeWords.length))
 
 const selectedMap = ref(new Map<string, V1VocabularyRow>())
 const selectedIds = computed(() => new Set(selectedMap.value.keys()))
 const selectedCount = computed(() => selectedMap.value.size)
-
-const drawerOpen = ref(false)
-const activeRow = ref<V1VocabularyRow | null>(null)
-
 const addDialogOpen = ref(false)
-const addSaving = ref(false)
-const addError = ref('')
-const addForm = reactive({ term: '', partOfSpeech: '', definition: '' })
-
+const drawerOpen = ref(false)
+const activeWordId = ref('')
 const batchDialogOpen = ref(false)
 const batchLoading = ref(false)
 const batchResult = ref<V1BatchResult | null>(null)
-
+const batchTargetNotebook = ref(store.activeNotebooks[0]?.id ?? '')
 const posOptions = V1_PART_OF_SPEECH_OPTIONS
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
-let requestId = 0
+let loadToken = 0
+
+function filterAndSort(): V1VocabularyRow[] {
+  const q = query.value.trim().toLowerCase()
+  return store.vocabularyRows
+    .filter((row) => {
+      if (q && !`${row.term} ${row.definition} ${row.notebooks.map((item) => item.name).join(' ')}`.toLowerCase().includes(q)) return false
+      if (partOfSpeech.value !== 'all' && row.partOfSpeech !== partOfSpeech.value) return false
+      if (proficiencyFilter.value !== 'all' && row.proficiency !== (Number(proficiencyFilter.value) as V1ProficiencyLevel)) return false
+      if (notebookFilter.value !== 'all' && !row.notebooks.some((item) => item.id === notebookFilter.value)) return false
+      return true
+    })
+    .sort((a, b) => {
+      const diff = new Date(a.addedAt).getTime() - new Date(b.addedAt).getTime()
+      return sortDirection.value === 'newest' ? -diff : diff
+    })
+}
 
 async function loadPage(): Promise<void> {
-  const currentRequest = ++requestId
+  const token = ++loadToken
   loading.value = true
   error.value = ''
-  try {
-    const result = await fetchVocabularyPage({
-      query: query.value,
-      partOfSpeech: partOfSpeech.value,
-      proficiency: proficiencyFilter.value === 'all' ? 'all' : (Number(proficiencyFilter.value) as V1ProficiencyLevel),
-      notebook: notebookFilter.value,
-      sort: sortDirection.value,
-      page: page.value,
-      pageSize: PAGE_SIZE,
-      scenario: scenario.value,
-    })
-    if (currentRequest !== requestId) return
-    rows.value = result.rows
-    total.value = result.total
-    sourceTotal.value = result.sourceTotal
-  } catch (cause) {
-    if (currentRequest !== requestId) return
+  await new Promise((resolve) => window.setTimeout(resolve, scenario.value === 'error' ? 300 : scenario.value === 'loading' ? 1200 : 180))
+  if (token !== loadToken) return
+  if (scenario.value === 'error') {
     rows.value = []
     total.value = 0
-    error.value = cause instanceof Error ? cause.message : '模拟加载失败'
-  } finally {
-    if (currentRequest === requestId) loading.value = false
+    error.value = '模拟加载失败：请稍后重试'
+    loading.value = false
+    return
   }
+  if (scenario.value === 'empty') {
+    rows.value = []
+    total.value = 0
+    loading.value = false
+    return
+  }
+  const all = filterAndSort()
+  total.value = all.length
+  const start = (page.value - 1) * PAGE_SIZE
+  rows.value = all.slice(start, start + PAGE_SIZE)
+  loading.value = false
 }
 
 function resetAndLoad(): void {
@@ -347,21 +247,13 @@ function resetAndLoad(): void {
   void loadPage()
 }
 
-watch([query, partOfSpeech, proficiencyFilter, notebookFilter], () => {
-  resetAndLoad()
-})
+watch([query, partOfSpeech, proficiencyFilter, notebookFilter], resetAndLoad)
+watch(sortDirection, () => void loadPage())
+watch(page, () => void loadPage())
+watch(() => store.version, () => void loadPage())
 
-watch(sortDirection, () => {
-  // 排序保留跨页勾选，只重新加载列表。
-  void loadPage()
-})
-
-watch(page, () => {
-  void loadPage()
-})
-
-function changePage(nextPage: number): void {
-  page.value = nextPage
+function changePage(next: number): void {
+  page.value = next
 }
 
 function toggleRow(row: V1VocabularyRow, checked: boolean): void {
@@ -392,19 +284,12 @@ function clearFilters(): void {
 }
 
 function openDrawer(row: V1VocabularyRow): void {
-  activeRow.value = row
+  activeWordId.value = row.id
   drawerOpen.value = true
 }
 
-function formatDate(value: string): string {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '—'
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
-function retryLoad(): void {
-  scenario.value = 'normal'
-  void loadPage()
+function openTrash(): void {
+  void router.push('/v1/vocabulary/trash')
 }
 
 function setScenario(next: V1DemoScenario): void {
@@ -420,9 +305,14 @@ function setScenario(next: V1DemoScenario): void {
   void loadPage()
 }
 
+function retryLoad(): void {
+  scenario.value = 'normal'
+  void loadPage()
+}
+
 function showNoMatch(): void {
   scenario.value = 'normal'
-  query.value = 'no-such-term-for-d1'
+  query.value = 'no-such-term-for-d2'
   selectedMap.value = new Map()
   page.value = 1
   void loadPage()
@@ -436,25 +326,48 @@ function selectFiveForDemo(): void {
   ElMessage.info('已在当前页选择 5 条模拟记录')
 }
 
-function openAddDialog(): void {
-  addError.value = ''
-  addForm.term = ''
-  addForm.partOfSpeech = ''
-  addForm.definition = ''
-  addDialogOpen.value = true
+function openBatchDialog(): void {
+  batchDialogOpen.value = true
+  batchResult.value = null
+  batchLoading.value = true
+  if (!store.activeNotebooks.some((notebook) => notebook.id === batchTargetNotebook.value)) {
+    batchTargetNotebook.value = store.activeNotebooks[0]?.id ?? ''
+  }
+  simulateBatchAdd([...selectedMap.value.values()], false)
+    .then((value) => {
+      // 仅为模拟成功的记录落共享关系；失败/跳过保持未写入。
+      if (batchTargetNotebook.value) {
+        for (const item of value.items.filter((entry) => entry.status === 'success')) {
+          store.addWordToNotebook(item.id, batchTargetNotebook.value)
+        }
+      }
+      batchResult.value = value
+    })
+    .finally(() => {
+      batchLoading.value = false
+    })
 }
 
-async function submitAdd(): Promise<void> {
-  if (!addForm.term.trim()) {
-    addError.value = '请输入词汇'
-    return
+function retryBatch(): void {
+  if (!batchResult.value) return
+  const failed = new Map(batchResult.value.items.filter((item) => item.status === 'failure').map((item) => [item.id, item]))
+  if (batchTargetNotebook.value) {
+    for (const id of failed.keys()) store.addWordToNotebook(id, batchTargetNotebook.value)
   }
-  addSaving.value = true
-  addError.value = ''
-  await new Promise((resolve) => window.setTimeout(resolve, 500))
-  addMockVocabulary(addForm)
-  addSaving.value = false
-  addDialogOpen.value = false
+  const items = batchResult.value.items.map((item) => (failed.has(item.id) ? { ...item, status: 'success' as const, reason: '模拟重试成功' } : item))
+  batchResult.value = {
+    items,
+    success: items.filter((item) => item.status === 'success').length,
+    failure: 0,
+    skipped: items.filter((item) => item.status === 'skipped').length,
+  }
+}
+
+function statusLabel(status: V1BatchItemStatus): string {
+  return { success: '成功', failure: '失败', skipped: '跳过' }[status]
+}
+
+function handleWordSaved(): void {
   scenario.value = 'normal'
   query.value = ''
   partOfSpeech.value = 'all'
@@ -462,47 +375,11 @@ async function submitAdd(): Promise<void> {
   notebookFilter.value = 'all'
   page.value = 1
   selectedMap.value = new Map()
-  await loadPage()
-  ElMessage.success('模拟添加成功（仅本次会话）')
+  void loadPage()
 }
 
-function openBatchDialog(): void {
-  batchDialogOpen.value = true
-  batchResult.value = null
-  void runBatch(false)
-}
-
-async function runBatch(retryOnlyFailure: boolean, retryRows?: V1VocabularyRow[]): Promise<void> {
-  batchLoading.value = true
-  const targets = retryRows ?? [...selectedMap.value.values()]
-  const nextResult = await simulateBatchAdd(targets, retryOnlyFailure)
-  if (retryOnlyFailure && batchResult.value) {
-    const replacements = new Map(nextResult.items.map((item) => [item.id, item]))
-    const items = batchResult.value.items.map((item) => replacements.get(item.id) ?? item)
-    batchResult.value = {
-      items,
-      success: items.filter((item) => item.status === 'success').length,
-      failure: items.filter((item) => item.status === 'failure').length,
-      skipped: items.filter((item) => item.status === 'skipped').length,
-    }
-  } else {
-    batchResult.value = nextResult
-  }
-  batchLoading.value = false
-}
-
-function retryBatch(): void {
-  const failedIds = new Set(
-    (batchResult.value?.items ?? [])
-      .filter((item) => item.status === 'failure')
-      .map((item) => item.id),
-  )
-  const failedRows = [...selectedMap.value.values()].filter((row) => failedIds.has(row.id))
-  void runBatch(true, failedRows)
-}
-
-function statusLabel(status: V1BatchItemStatus): string {
-  return { success: '成功', failure: '失败', skipped: '跳过' }[status]
+function handleWordChanged(): void {
+  void loadPage()
 }
 
 onMounted(() => {

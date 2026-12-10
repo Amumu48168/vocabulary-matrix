@@ -29,15 +29,28 @@ export const v1Routes: RouteRecordRaw = {
       meta: { title: '个人词库' },
     },
     {
+      path: 'vocabulary/trash',
+      name: 'v1-vocabulary-trash',
+      component: () => import('@/v1/views/V1WordTrashView.vue'),
+      meta: { title: '词汇回收站' },
+    },
+    {
       path: 'notebooks',
       name: 'v1-notebooks',
-      component: () => import('@/v1/views/V1PlaceholderView.vue'),
+      component: () => import('@/v1/views/V1NotebookListView.vue'),
       meta: { title: '笔记本' },
-      props: {
-        title: '笔记本',
-        batch: 'D2',
-        description: '笔记本卡片、详情、关联与最近更新将在 D2 深化。',
-      },
+    },
+    {
+      path: 'notebooks/trash',
+      name: 'v1-notebooks-trash',
+      component: () => import('@/v1/views/V1NotebookTrashView.vue'),
+      meta: { title: '笔记本回收站' },
+    },
+    {
+      path: 'notebooks/:notebookId',
+      name: 'v1-notebook-detail',
+      component: () => import('@/v1/views/V1NotebookDetailView.vue'),
+      meta: { title: '笔记本详情' },
     },
     {
       path: 'learning',
