@@ -102,5 +102,3 @@ export function parseImportFile(format: 'csv' | 'json', text: string): V1ParsedI
     return { ok: false, reason: `解析失败：${error instanceof Error ? error.message : '未知格式'}` }
   }
 }
-
-
