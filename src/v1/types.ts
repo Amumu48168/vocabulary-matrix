@@ -123,6 +123,11 @@ export interface V1WordSource {
   title: string
   location: string
   excerpt: string
+  documentId?: string
+  candidateId?: string
+  pageIndex?: number
+  startOffset?: number
+  documentDeleted?: boolean
 }
 
 export interface V1NotebookLink {

@@ -15,8 +15,8 @@
       <button type="button" class="v1-task-entry" aria-label="打开任务中心" @click="$emit('tasks')">
         <el-icon><Bell /></el-icon>
         <span class="v1-task-entry-label">任务</span>
-        <span class="v1-task-badge" title="运行中任务">{{ taskSummary.running }}</span>
-        <span class="v1-task-unread" title="未读任务">{{ taskSummary.unread }}</span>
+        <span class="v1-task-badge" title="运行中任务">{{ documentSummary.running }}</span>
+        <span class="v1-task-unread" title="未读任务">{{ documentSummary.unread }}</span>
       </button>
       <button type="button" class="v1-avatar" title="账户入口将在 D6 实现">R</button>
     </div>
@@ -27,11 +27,12 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { Bell, Menu } from '@element-plus/icons-vue'
-import { V1_TASK_SUMMARY } from '@/v1/data/task.mock'
+import { useV1DocumentStore } from '@/v1/stores/documents'
 
 defineEmits<{ menu: []; tasks: [] }>()
 
 const route = useRoute()
+const documents = useV1DocumentStore()
 const pageTitle = computed(() => String(route.meta.title ?? '个人词库'))
-const taskSummary = V1_TASK_SUMMARY
+const documentSummary = computed(() => documents.taskSummary())
 </script>

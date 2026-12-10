@@ -1,0 +1,611 @@
+<template>
+  <section v-if="!doc" class="v1-page v1-reader-page">
+    <V1StatusState type="empty" title="文档不存在或已被永久删除" description="请返回文档库重新选择。">
+      <RouterLink class="v1-button v1-button--primary" to="/v1/documents">返回文档库</RouterLink>
+    </V1StatusState>
+  </section>
+  <section v-else class="v1-page v1-reader-page" :class="{ 'is-focus': focusMode, 'is-preview': readonly }">
+    <header class="v1-reader-toolbar">
+      <div class="v1-reader-toolbar-left">
+        <button type="button" class="v1-button v1-button--ghost" @click="goBack">← 文档库</button>
+        <button type="button" class="v1-icon-button" :aria-label="leftOpen ? '收起导航' : '展开导航'" @click="leftOpen = !leftOpen">☰</button>
+        <div class="v1-reader-title">
+          <strong>{{ doc.displayName }}</strong>
+          <span>{{ doc.kind === 'pdf' ? '模拟 PDF 页' : '网页阅读' }} · {{ doc.originalName }}</span>
+        </div>
+      </div>
+
+      <div class="v1-reader-toolbar-center">
+        <input v-model="searchQuery" class="v1-reader-search" placeholder="原文搜索词/短语" aria-label="原文搜索" />
+        <span v-if="searchQuery" class="v1-reader-search-count">{{ searchMatches.length ? searchIndex + 1 : 0 }}/{{ searchMatches.length }}</span>
+        <button v-if="searchQuery" type="button" class="v1-icon-button" aria-label="上一处" @click="stepSearch(-1)">↑</button>
+        <button v-if="searchQuery" type="button" class="v1-icon-button" aria-label="下一处" @click="stepSearch(1)">↓</button>
+        <details class="v1-reader-search-options">
+          <summary>选项</summary>
+          <label><input v-model="wholeWord" type="checkbox" /> 全词</label>
+          <label><input v-model="caseSensitive" type="checkbox" /> 区分大小写</label>
+        </details>
+      </div>
+
+      <div class="v1-reader-toolbar-right">
+        <details class="v1-reader-settings">
+          <summary aria-label="阅读设置">Aa</summary>
+          <div class="v1-reader-settings-panel">
+            <label>字体 <input v-model.number="readingDraft.fontSize" type="range" min="14" max="24" @change="saveReading" /></label>
+            <label>行距 <input v-model.number="readingDraft.lineHeight" type="range" min="1.4" max="2.2" step="0.05" @change="saveReading" /></label>
+            <label>宽度 <input v-model.number="readingDraft.width" type="range" min="520" max="900" step="20" @change="saveReading" /></label>
+            <label>候选面板宽度 <input v-model.number="candidateWidth" type="range" min="300" max="560" step="20" @change="saveCandidateWidth" /></label>
+            <button type="button" class="v1-text-button" @click="resetReading">恢复默认</button>
+          </div>
+        </details>
+        <button type="button" class="v1-button v1-button--ghost" @click="toggleHighlight">{{ highlightEnabled ? '高亮开' : '高亮关' }}</button>
+        <button type="button" class="v1-button v1-button--ghost" @click="focusMode = !focusMode">{{ focusMode ? '退出专注' : '专注' }}</button>
+        <button type="button" class="v1-button v1-button--ghost" @click="infoOpen = true">信息</button>
+        <button type="button" class="v1-button v1-button--secondary" @click="toggleCandidates">{{ candidateOpen ? '隐藏候选' : '显示候选' }}</button>
+      </div>
+    </header>
+
+    <div v-if="sourceMode" class="v1-reader-banner">
+      词汇来源定位 · 不覆盖正常阅读进度
+      <button type="button" class="v1-text-button" @click="switchToNormalReading">切换为正常阅读</button>
+    </div>
+    <div v-if="readonly" class="v1-reader-banner readonly">回收站只读预览：原文/候选状态可查看，编辑、手选、审核、笔记和书签写入均被禁止。</div>
+    <div v-if="pdfControlsVisible" class="v1-reader-pdfbar">
+      <span>{{ currentPage + 1 }} / {{ doc.pages.length }}</span>
+      <input v-model.number="pageInput" type="number" min="1" :max="doc.pages.length" aria-label="跳转页码" @keyup.enter="jumpPage" />
+      <button type="button" class="v1-text-button" @click="jumpPage">跳转</button>
+      <button type="button" class="v1-text-button" @click="setZoom('fit-width')">适宽</button>
+      <button type="button" class="v1-text-button" @click="setZoom('fit-page')">适页</button>
+      <button type="button" class="v1-text-button" @click="setZoom('100')">100%</button>
+      <button type="button" class="v1-text-button" @click="zoomOut">−</button>
+      <span>{{ zoomLabel }}</span>
+      <input :value="typeof zoom === 'number' ? zoom : 100" type="number" min="60" max="180" aria-label="自定义缩放" @change="setCustomZoom" />
+      <button type="button" class="v1-text-button" @click="zoomIn">＋</button>
+      <button type="button" class="v1-text-button" @click="rotatePages">旋转 ±90°</button>
+      <button type="button" class="v1-text-button" @click="rotation = 0">恢复原向</button>
+      <span class="v1-mock-note">合成模拟页；颜色不随深色反转</span>
+    </div>
+
+    <div class="v1-reader-body" :style="{ '--reader-width': `${readingDraft.width}px`, '--reader-font': `${readingDraft.fontSize}px`, '--reader-line': String(readingDraft.lineHeight) }">
+      <aside v-if="leftOpen && !focusMode" class="v1-reader-left">
+        <div class="v1-reader-left-tabs">
+          <button v-for="tab in leftTabs" :key="tab.value" type="button" :class="{ active: leftTab === tab.value }" @click="leftTab = tab.value">{{ tab.label }}</button>
+        </div>
+        <div v-if="leftTab === 'outline'" class="v1-reader-left-content">
+          <div v-for="entry in doc.outline" :key="`${entry.title}-${entry.pageIndex}`" class="v1-reader-outline-entry">
+            <button type="button" @click="jumpToPage(entry.pageIndex)">
+              <strong>{{ entry.title }}</strong><span>P{{ entry.pageIndex + 1 }}</span>
+            </button>
+            <button
+              v-for="child in entry.children ?? []"
+              :key="child.title"
+              type="button"
+              class="child"
+              @click="jumpToPage(child.pageIndex)"
+            >{{ child.title }} · P{{ child.pageIndex + 1 }}</button>
+          </div>
+          <p v-if="!doc.outline.length" class="v1-empty-detail">本文档没有内置大纲（不自动生成）。</p>
+        </div>
+        <div v-else-if="leftTab === 'bookmarks'" class="v1-reader-left-content">
+          <button v-if="!readonly" type="button" class="v1-button v1-button--secondary" @click="addBookmark">在当前位置添加书签</button>
+          <article v-for="bookmark in doc.bookmarks" :key="bookmark.id" class="v1-reader-bookmark">
+            <button type="button" @click="jumpToPage(bookmark.pageIndex)">{{ bookmark.name }}</button>
+            <div>
+              <button v-if="!readonly" type="button" class="v1-text-button" @click="renameBookmark(bookmark.id)">改名</button>
+              <button v-if="!readonly" type="button" class="v1-text-button danger" @click="store.deleteBookmark(doc.id, bookmark.id)">删除</button>
+            </div>
+          </article>
+          <p v-if="!doc.bookmarks.length" class="v1-empty-detail">暂无书签。</p>
+        </div>
+        <div v-else class="v1-reader-thumbnails">
+          <button v-for="page in doc.pages" :key="page.index" type="button" :class="{ active: page.index === currentPage }" @click="jumpToPage(page.index)">
+            <span class="v1-reader-thumb-page">{{ page.text ? page.text.slice(0, 80) : '无文本页' }}</span>
+            <span>{{ page.label }}</span>
+          </button>
+        </div>
+      </aside>
+
+      <main ref="readerScroll" class="v1-reader-main" @scroll.passive="onScroll">
+        <div class="v1-reader-pages">
+          <section
+            v-for="page in doc.pages"
+            :key="page.index"
+            class="v1-read-page"
+            :class="{ 'is-empty-page': !page.text, 'is-rotated': rotation !== 0 }"
+            :data-page-index="page.index"
+            :style="pageStyle"
+          >
+            <div class="v1-read-page-label">
+              <span>{{ page.label }}</span>
+              <span v-if="page.simulated" class="v1-status-badge">模拟 PDF 页</span>
+              <span v-if="!page.text" class="v1-status-badge warning">无文本层 · 不可搜索/选择/提取</span>
+              <span v-else-if="page.parseStatus === 'failed'" class="v1-status-badge danger">{{ page.failureReason }}</span>
+            </div>
+            <div v-if="page.text" class="v1-read-text" :data-page-index="page.index">
+              <template v-for="segment in pageSegments(page)" :key="segment.key">
+                <span
+                  v-if="segment.kind === 'empty'"
+                  class="v1-read-seg"
+                  :class="{ 'v1-search-hit': segment.search }"
+                >{{ segment.text }}</span>
+                <span
+                  v-else
+                  class="v1-read-seg"
+                  :class="[`candidate-${segment.status}`, { 'v1-search-hit': segment.search, 'is-selected': selectedOccurrenceId === segment.occurrenceId }]"
+                  :data-candidate-id="segment.candidateId"
+                  :data-occurrence-id="segment.occurrenceId"
+                  @click="selectOccurrence(segment.candidateId, segment.occurrenceId)"
+                >{{ segment.text }}</span>
+              </template>
+            </div>
+            <div v-else class="v1-read-empty-page">扫描/无文本页，仅可浏览模拟页，不提供 OCR、文本搜索或提取。</div>
+          </section>
+          <div class="v1-reader-bottom-actions">
+            <button type="button" class="v1-text-button" @click="backToStart">回到开头</button>
+            <span class="v1-mock-note">原文不可编辑；改变内容需重新导入。PDF 为模拟页。</span>
+          </div>
+        </div>
+      </main>
+
+      <V1CandidatePanel
+        v-if="candidateOpen && !focusMode"
+        :document-id="doc.id"
+        :readonly="readonly"
+        class="v1-reader-candidates"
+        :style="{ width: `${candidateWidth}px`, flexBasis: `${candidateWidth}px` }"
+        @focus-occurrence="focusOccurrence"
+      />
+    </div>
+
+    <el-drawer v-model="infoOpen" title="文档信息" size="360px" class="v1-drawer">
+      <div class="v1-reader-info">
+        <div><span>原文件名</span><strong>{{ doc.originalName }}</strong></div>
+        <div><span>显示名</span><strong>{{ doc.displayName }}</strong></div>
+        <div><span>类型/大小</span><strong>{{ documentKindLabel(doc) }} · {{ formatBytes(doc.sizeBytes) }}</strong></div>
+        <div><span>文件夹</span><strong>{{ doc.folderNameSnapshot || '未分类' }}</strong></div>
+        <div><span>导入时间</span><strong>{{ formatDateTime(doc.importedAt) }}</strong></div>
+        <div><span>最近阅读</span><strong>{{ formatDateTime(doc.lastReadAt) }}</strong></div>
+        <div><span>逻辑版本</span><strong>v{{ doc.contentIdentity }}</strong></div>
+        <div v-if="doc.textEncoding"><span>TXT 编码</span><strong>{{ doc.textEncoding }} · {{ doc.encodingNote }}</strong></div>
+        <label class="v1-form-row">
+          <span>文档笔记</span>
+          <textarea v-model="noteDraft" rows="6" :disabled="readonly" placeholder="纯文本笔记，暂停输入后自动保存" @input="scheduleNoteSave" />
+        </label>
+        <div class="v1-reader-note-state">
+          <span>{{ noteStatusLabel }}</span>
+          <button v-if="noteSaveError" type="button" class="v1-text-button" @click="saveNoteNow">重试保存</button>
+          <button type="button" class="v1-text-button" @click="noteSaveError = false">清空错误提示</button>
+        </div>
+        <details v-if="!readonly" class="v1-doc-debug">
+          <summary>调试</summary>
+          <label><input v-model="noteSimulateFailure" type="checkbox" /> 下次笔记保存失败</label>
+        </details>
+      </div>
+    </el-drawer>
+    <p v-if="!readonly && selectionText" class="v1-reader-manual-bar">
+      已选中“{{ selectionText }}”
+      <button type="button" class="v1-button v1-button--secondary" @click="addManual">手选为候选</button>
+      <button type="button" class="v1-text-button" @click="selectionText = ''">取消</button>
+    </p>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useV1DocumentStore } from '@/v1/stores/documents'
+import { useV1LibraryStore } from '@/v1/stores/library'
+import { candidateLabel, documentKindLabel, formatBytes, formatDateTime } from '@/v1/documents/format'
+import type { V1Document, V1DocumentCandidate, V1DocumentPage } from '@/v1/documents/types'
+import V1StatusState from '@/v1/components/common/V1StatusState.vue'
+import V1CandidatePanel from '@/v1/components/documents/V1CandidatePanel.vue'
+
+interface ReadSegment {
+  key: string
+  text: string
+  kind: 'empty' | 'candidate'
+  candidateId?: string
+  occurrenceId?: string
+  status?: V1DocumentCandidate['status']
+  search: boolean
+}
+
+const route = useRoute()
+const router = useRouter()
+const store = useV1DocumentStore()
+const library = useV1LibraryStore()
+const documentId = computed(() => String(route.params.documentId ?? ''))
+const doc = computed(() => store.getDocument(documentId.value, true))
+const readonly = computed(() => Boolean(doc.value?.deletedAt) || route.query.preview === '1')
+const sourceMode = ref(route.query.source === '1')
+const focusMode = ref(false)
+const leftOpen = ref(true)
+const leftTab = ref<'outline' | 'bookmarks' | 'thumbs'>('outline')
+const candidateOpen = ref(store.device.candidatePanelOpen)
+const candidateWidth = ref(store.device.candidatePanelWidth)
+const highlightEnabled = ref(store.device.highlightEnabled)
+const infoOpen = ref(false)
+const readerScroll = ref<HTMLElement | null>(null)
+const currentPage = ref(0)
+const pageInput = ref(1)
+const zoom = ref<'fit-width' | 'fit-page' | '100' | number>('fit-width')
+const rotation = ref(0)
+const searchQuery = ref('')
+const wholeWord = ref(false)
+const caseSensitive = ref(false)
+const searchIndex = ref(0)
+const selectedOccurrenceId = ref('')
+const selectionText = ref('')
+const noteDraft = ref('')
+const noteSimulateFailure = ref(false)
+const noteSaveError = ref(false)
+const noteStatus = ref<'idle' | 'saving' | 'saved' | 'failed'>('idle')
+const readingKind = computed<'pdf' | 'text'>(() => (doc.value?.kind === 'pdf' ? 'pdf' : 'text'))
+const readingDraft = ref({ ...store.readingProfiles[readingKind.value] })
+let noteTimer: ReturnType<typeof setTimeout> | null = null
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+
+const leftTabs = [
+  { value: 'outline' as const, label: '目录' },
+  { value: 'bookmarks' as const, label: '书签' },
+  { value: 'thumbs' as const, label: '缩略图' },
+]
+const pdfControlsVisible = computed(() => doc.value?.kind === 'pdf')
+const zoomLabel = computed(() => (typeof zoom.value === 'number' ? `${zoom.value}%` : zoom.value === 'fit-width' ? '适宽' : zoom.value === 'fit-page' ? '适页' : '100%'))
+const pageStyle = computed(() => {
+  const scale = typeof zoom.value === 'number' ? zoom.value / 100 : zoom.value === 'fit-page' ? 0.82 : 1
+  return {
+    width: `${Math.max(320, 640 * scale)}px`,
+    transform: rotation.value ? `rotate(${rotation.value}deg)` : undefined,
+  }
+})
+const noteStatusLabel = computed(() => {
+  if (noteStatus.value === 'saving') return '保存中…'
+  if (noteStatus.value === 'saved') return `已保存 ${doc.value?.noteSavedAt ? formatDateTime(doc.value.noteSavedAt) : ''}`
+  if (noteStatus.value === 'failed') return '保存失败，输入已保留'
+  return '暂停输入后自动保存'
+})
+const searchMatches = computed(() => {
+  const query = searchQuery.value
+  if (!query || !doc.value) return []
+  const matches: Array<{ pageIndex: number; start: number; end: number }> = []
+  for (const page of doc.value.pages) {
+    if (!page.text) continue
+    const haystack = caseSensitive.value ? page.text : page.text.toLowerCase()
+    const needle = caseSensitive.value ? query : query.toLowerCase()
+    let offset = 0
+    while (offset <= haystack.length - needle.length) {
+      const found = haystack.indexOf(needle, offset)
+      if (found < 0) break
+      const before = found === 0 ? '' : page.text[found - 1]
+      const after = page.text[found + needle.length] ?? ''
+      const wholeOk = !wholeWord.value || (!/[A-Za-z]/.test(before) && !/[A-Za-z]/.test(after))
+      if (wholeOk) matches.push({ pageIndex: page.index, start: found, end: found + needle.length })
+      offset = found + Math.max(1, needle.length)
+    }
+  }
+  return matches
+})
+
+function pageSegments(page: V1DocumentPage): ReadSegment[] {
+  if (!page.text || !doc.value) return []
+  const candidates = store.candidatesFor(doc.value.id)
+  const marks: Array<{ start: number; end: number; candidate?: V1DocumentCandidate; occurrenceId?: string; search?: boolean }> = []
+  if (highlightEnabled.value) {
+    for (const candidate of candidates) {
+      for (const occurrence of candidate.occurrences) {
+        if (occurrence.pageIndex === page.index) {
+          marks.push({ start: occurrence.startOffset, end: occurrence.endOffset, candidate, occurrenceId: occurrence.id })
+        }
+      }
+    }
+  }
+  for (const match of searchMatches.value) {
+    if (match.pageIndex === page.index) marks.push({ start: match.start, end: match.end, search: true })
+  }
+  const boundaries = new Set<number>([0, page.text.length])
+  for (const mark of marks) {
+    boundaries.add(Math.max(0, Math.min(page.text.length, mark.start)))
+    boundaries.add(Math.max(0, Math.min(page.text.length, mark.end)))
+  }
+  const points = [...boundaries].sort((a, b) => a - b)
+  const segments: ReadSegment[] = []
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const start = points[index]
+    const end = points[index + 1]
+    if (end <= start) continue
+    const activeCandidate = [...marks].reverse().find((mark) => mark.candidate && mark.start <= start && mark.end >= end)
+    const activeSearch = marks.find((mark) => mark.search && mark.start <= start && mark.end >= end)
+    segments.push({
+      key: `${page.index}-${start}-${end}-${activeCandidate?.candidate?.id ?? 'plain'}-${activeSearch ? 'search' : ''}`,
+      text: page.text.slice(start, end),
+      kind: activeCandidate?.candidate ? 'candidate' : 'empty',
+      candidateId: activeCandidate?.candidate?.id,
+      occurrenceId: activeCandidate?.occurrenceId,
+      status: activeCandidate?.candidate?.status,
+      search: Boolean(activeSearch),
+    })
+  }
+  return segments
+}
+
+function selectOccurrence(candidateId?: string, occurrenceId?: string): void {
+  if (!candidateId || !occurrenceId) return
+  selectedOccurrenceId.value = occurrenceId
+  pageInput.value = currentPage.value + 1
+}
+
+function focusOccurrence(candidateId: string, occurrenceId: string): void {
+  const candidate = store.getCandidate(candidateId)
+  const occurrence = candidate?.occurrences.find((item) => item.id === occurrenceId)
+  if (!occurrence) return
+  selectedOccurrenceId.value = occurrenceId
+  jumpToPage(occurrence.pageIndex)
+}
+
+function scrollToPage(pageIndex: number): void {
+  const element = readerScroll.value?.querySelector(`[data-page-index="${pageIndex}"]`)
+  element?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function jumpToPage(pageIndex: number): void {
+  if (!doc.value) return
+  currentPage.value = Math.max(0, Math.min(doc.value.pages.length - 1, pageIndex))
+  pageInput.value = currentPage.value + 1
+  nextTick(() => {
+    scrollToPage(currentPage.value)
+    if (!readonly.value) saveProgress()
+  })
+}
+
+function jumpPage(): void {
+  const index = Math.max(0, Math.min((doc.value?.pages.length ?? 1) - 1, (pageInput.value || 1) - 1))
+  jumpToPage(index)
+}
+
+function onScroll(): void {
+  const container = readerScroll.value
+  if (!container || !doc.value) return
+  const children = [...container.querySelectorAll<HTMLElement>('.v1-read-page')]
+  let nearest = 0
+  let best = Number.POSITIVE_INFINITY
+  for (const child of children) {
+    const distance = Math.abs(child.offsetTop - container.scrollTop)
+    if (distance < best) {
+      best = distance
+      nearest = Number(child.dataset.pageIndex ?? 0)
+    }
+  }
+  if (nearest !== currentPage.value) {
+    currentPage.value = nearest
+    pageInput.value = nearest + 1
+  }
+  if (!readonly.value && !sourceMode.value) {
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => saveProgress(), 400)
+  }
+}
+
+function saveProgress(): void {
+  if (!doc.value || readonly.value || sourceMode.value) return
+  store.updateReadingPosition(doc.value.id, {
+    pageIndex: currentPage.value,
+    textOffset: 0,
+    scrollTop: Math.round(readerScroll.value?.scrollTop ?? 0),
+  })
+}
+
+function backToStart(): void {
+  jumpToPage(0)
+  if (readerScroll.value) readerScroll.value.scrollTop = 0
+}
+
+function stepSearch(direction: 1 | -1): void {
+  if (!searchMatches.value.length) return
+  searchIndex.value = (searchIndex.value + direction + searchMatches.value.length) % searchMatches.value.length
+  const match = searchMatches.value[searchIndex.value]
+  jumpToPage(match.pageIndex)
+}
+
+watch(searchQuery, () => {
+  searchIndex.value = 0
+  if (searchMatches.value.length) jumpToPage(searchMatches.value[0].pageIndex)
+})
+watch([wholeWord, caseSensitive], () => {
+  searchIndex.value = 0
+})
+
+function preserveReadingPage(): void {
+  const page = currentPage.value
+  nextTick(() => scrollToPage(page))
+}
+
+function setZoom(value: 'fit-width' | 'fit-page' | '100'): void {
+  zoom.value = value
+  preserveReadingPage()
+}
+function setCustomZoom(event: Event): void {
+  const value = Number((event.target as HTMLInputElement).value)
+  if (!Number.isFinite(value)) return
+  zoom.value = Math.max(60, Math.min(180, value))
+  preserveReadingPage()
+}
+function zoomIn(): void {
+  const current = typeof zoom.value === 'number' ? zoom.value : 100
+  zoom.value = Math.min(180, current + 10)
+  preserveReadingPage()
+}
+function zoomOut(): void {
+  const current = typeof zoom.value === 'number' ? zoom.value : 100
+  zoom.value = Math.max(60, current - 10)
+  preserveReadingPage()
+}
+function rotatePages(): void {
+  rotation.value = (rotation.value + 90) % 360
+  preserveReadingPage()
+}
+
+function toggleHighlight(): void {
+  highlightEnabled.value = !highlightEnabled.value
+  store.setDevicePrefs({ highlightEnabled: highlightEnabled.value })
+}
+
+function toggleCandidates(): void {
+  candidateOpen.value = !candidateOpen.value
+  store.setDevicePrefs({ candidatePanelOpen: candidateOpen.value })
+}
+
+function saveCandidateWidth(): void {
+  store.setDevicePrefs({ candidatePanelWidth: candidateWidth.value })
+}
+
+function saveReading(): void {
+  store.updateReadingPrefs(readingDraft.value, readingKind.value)
+}
+function resetReading(): void {
+  store.resetReadingPrefs(readingKind.value)
+  readingDraft.value = { ...store.readingProfiles[readingKind.value] }
+}
+
+function addBookmark(): void {
+  if (!doc.value) return
+  const result = store.addBookmark(doc.value.id, { pageIndex: currentPage.value, textOffset: 0 })
+  if (result.result === 'duplicate') ElMessage.info('该位置已有书签')
+  else ElMessage.success('已添加书签')
+}
+
+async function renameBookmark(bookmarkId: string): Promise<void> {
+  if (!doc.value) return
+  const bookmark = doc.value.bookmarks.find((item) => item.id === bookmarkId)
+  const answer = await ElMessageBox.prompt('书签名称', '重命名书签', {
+    confirmButtonText: '保存',
+    inputValue: bookmark?.name ?? '',
+    inputPattern: /\S+/,
+  }).catch(() => null)
+  if (answer) store.updateBookmark(doc.value.id, bookmarkId, answer.value)
+}
+
+function onSelectionChange(): void {
+  const selection = window.getSelection()
+  const text = selection?.toString().trim() ?? ''
+  selectionText.value = text.length <= 120 ? text : ''
+}
+
+function addManual(): void {
+  if (!doc.value || readonly.value || !selectionText.value) return
+  const pageElement = window.getSelection()?.anchorNode?.parentElement?.closest('[data-page-index]') as HTMLElement | null
+  const pageIndex = Number(pageElement?.dataset.pageIndex ?? currentPage.value)
+  const page = doc.value.pages.find((item) => item.index === pageIndex)
+  const start = page?.text ? page.text.indexOf(selectionText.value) : 0
+  const candidate = store.addManualCandidate(doc.value.id, selectionText.value, pageIndex, Math.max(0, start), Math.max(0, start) + selectionText.value.length)
+  if (!candidate) {
+    ElMessage.warning('无法识别选中文本位置')
+    return
+  }
+  selectionText.value = ''
+  window.getSelection()?.removeAllRanges()
+  ElMessage.success('已加入手选候选')
+}
+
+function scheduleNoteSave(): void {
+  if (!doc.value || readonly.value) return
+  noteStatus.value = 'saving'
+  if (noteTimer) clearTimeout(noteTimer)
+  noteTimer = setTimeout(() => saveNoteNow(), 650)
+}
+
+function saveNoteNow(): void {
+  if (!doc.value || readonly.value) return
+  noteStatus.value = 'saving'
+  const result = store.saveNote(doc.value.id, noteDraft.value, { simulateFailure: noteSimulateFailure.value })
+  noteSimulateFailure.value = false
+  if (result.status === 'failed') {
+    noteStatus.value = 'failed'
+    noteSaveError.value = true
+  } else {
+    noteStatus.value = 'saved'
+    noteSaveError.value = false
+  }
+}
+
+function switchToNormalReading(): void {
+  sourceMode.value = false
+  saveProgress()
+}
+
+function goBack(): void {
+  void router.push('/v1/documents')
+}
+
+function onBeforeUnload(event: BeforeUnloadEvent): void {
+  if (!readonly.value && noteDraft.value !== (doc.value?.note ?? '') && noteStatus.value !== 'saved') {
+    event.preventDefault()
+    event.returnValue = ''
+    return
+  }
+  if (!readonly.value) store.updateReadingPosition(doc.value?.id ?? '', { pageIndex: currentPage.value, scrollTop: 0 })
+}
+
+onBeforeRouteLeave(async () => {
+  if (noteDraft.value !== (doc.value?.note ?? '') && !readonly.value) {
+    const confirmed = await ElMessageBox.confirm('文档笔记尚未保存，仍要离开吗？', '未保存离开', {
+      confirmButtonText: '离开',
+      cancelButtonText: '继续编辑',
+      type: 'warning',
+    }).catch(() => null)
+    if (!confirmed) return false
+  }
+  saveProgress()
+  return true
+})
+
+onMounted(() => {
+  if (!doc.value) return
+  const currentDoc = doc.value
+  if (window.innerWidth < 900) {
+    leftOpen.value = false
+    candidateOpen.value = false
+  }
+  readingDraft.value = { ...store.readingProfiles[readingKind.value] }
+  if (!sourceMode.value) store.markDocumentRead(currentDoc.id, readonly.value)
+  noteDraft.value = currentDoc.note
+  noteStatus.value = doc.value.noteStatus === 'failed' ? 'failed' : doc.value.noteStatus
+  const queryPage = Number(route.query.page ?? -1)
+  const queryCandidate = typeof route.query.candidate === 'string' ? route.query.candidate : ''
+  if (queryPage >= 0) {
+    currentPage.value = Math.max(0, Math.min(doc.value.pages.length - 1, queryPage))
+  } else {
+    currentPage.value = Math.max(0, Math.min(doc.value.pages.length - 1, doc.value.readingPosition.pageIndex))
+  }
+  pageInput.value = currentPage.value + 1
+  if (queryCandidate) {
+    const candidate = store.getCandidate(queryCandidate)
+    const occurrence = candidate?.occurrences[0]
+    if (occurrence) {
+      selectedOccurrenceId.value = occurrence.id
+      currentPage.value = occurrence.pageIndex
+    }
+  }
+  nextTick(() => {
+    scrollToPage(currentPage.value)
+    if (!sourceMode.value && !readonly.value && readerScroll.value && currentDoc.readingPosition.scrollTop) {
+      readerScroll.value.scrollTop = currentDoc.readingPosition.scrollTop
+      requestAnimationFrame(() => onScroll())
+    }
+    document.addEventListener('selectionchange', onSelectionChange)
+  })
+  window.addEventListener('beforeunload', onBeforeUnload)
+  if (sourceMode.value) ElMessage.info('已定位来源；显式切换正常阅读后才开始保存进度')
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('selectionchange', onSelectionChange)
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  if (noteTimer) clearTimeout(noteTimer)
+  if (saveTimer) clearTimeout(saveTimer)
+})
+
+const candidateStatusLabels = candidateLabel
+void candidateStatusLabels
+</script>

@@ -211,7 +211,7 @@ async function main() {
   await client.send('Network.enable')
   await client.send('Network.setCacheDisabled', { cacheDisabled: true })
   await navigate(`/v1/vocabulary?d2=${Date.now()}`)
-  await evaluate(`localStorage.removeItem('vm-v1-preferences-v1'); localStorage.removeItem('vm-v1-library-v1'); localStorage.removeItem('vm-v1-learning-v1')`)
+  await evaluate(`localStorage.removeItem('vm-v1-preferences-v1'); localStorage.removeItem('vm-v1-library-v1'); localStorage.removeItem('vm-v1-learning-v1'); localStorage.removeItem('vm-v1-documents-v1'); localStorage.removeItem('vm-v1-reader-device-v1'); sessionStorage.removeItem('vm-v1-documents-view-v1')`)
   await navigate(`/v1/vocabulary?d2=${Date.now() + 1}`)
 
   // D1 regression fixes
@@ -249,10 +249,22 @@ async function main() {
   await click('.v1-page-head')
   await sleep(250)
 
+  await evaluate(`(() => {
+    const b = window.__VM_V1_TEST__
+    if (!b?.documents) return false
+    b.documents.setAutoAdvance(false)
+    const inputs = [
+      { name: 'D2-task-example.txt', kind: 'txt', sizeBytes: 500, text: 'A coherent framework can facilitate collaboration.' },
+      { name: 'D2-task-example.pdf', kind: 'pdf', sizeBytes: 1200 },
+    ]
+    const result = b.documents.executeImport(b.documents.planImport(inputs, null), [{ action: 'import' }, { action: 'import' }], null)
+    b.documents.advanceTasks()
+    return result.createdDocumentIds.length === 2
+  })()`)
   await evaluate(`document.querySelector('.v1-task-entry')?.click()`)
   await sleep(300)
   const taskText = await evaluate(`document.querySelector('.v1-task-drawer')?.innerText || ''`)
-  record('D2：任务中心示例改为 PDF/TXT', !/\.docx|\.xlsx/i.test(taskText) && /\.txt|\.pdf/i.test(taskText))
+  record('D2：任务中心示例改为 PDF/TXT', !/\.docx|\.xlsx/i.test(taskText) && /\.txt|\.pdf/i.test(taskText), taskText.slice(0, 160))
   await click('button[aria-label="关闭任务中心"]')
   await sleep(250)
 

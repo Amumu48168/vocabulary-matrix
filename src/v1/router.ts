@@ -79,13 +79,20 @@ export const v1Routes: RouteRecordRaw = {
     {
       path: 'documents',
       name: 'v1-documents',
-      component: () => import('@/v1/views/V1PlaceholderView.vue'),
+      component: () => import('@/v1/views/V1DocumentsView.vue'),
       meta: { title: '文档库' },
-      props: {
-        title: '文档库',
-        batch: 'D4',
-        description: '文档列表、导入、阅读与候选审核将在 D4 深化。',
-      },
+    },
+    {
+      path: 'documents/trash',
+      name: 'v1-documents-trash',
+      component: () => import('@/v1/views/V1DocumentTrashView.vue'),
+      meta: { title: '文档回收站' },
+    },
+    {
+      path: 'documents/:documentId/reader',
+      name: 'v1-document-reader',
+      component: () => import('@/v1/views/V1DocumentReaderView.vue'),
+      meta: { title: '文档阅读器' },
     },
     {
       path: 'settings',

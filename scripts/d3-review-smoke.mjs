@@ -294,6 +294,31 @@ const timezoneActive = await evalL(`
 `)
 record('D3R：时区变更前活动区间保留旧日快照', timezoneActive.oldSegments.every((day) => day === '2026-01-01'), JSON.stringify(timezoneActive))
 
+await reset()
+const pausedTimezone = await evalL(`
+  const started = b.learning.startSession({ mode: 'free', notebookId: null, quantity: 1, seed: 22 })
+  b.learning.reveal(started.session.id)
+  b.learning.setTestClock('2026-01-01T00:02:00.000Z')
+  b.learning.pauseSession(started.session.id)
+  const pausedMs = b.learning.stored.sessions[0].activeMs
+  b.learning.setTestClock('2026-01-01T00:10:00.000Z')
+  b.learning.updatePreferences({ timezone: 'UTC' })
+  const afterChange = b.learning.stored.sessions[0].activeMs
+  b.learning.setTestClock('2026-01-01T00:20:00.000Z')
+  return { pausedMs, afterChange, finalMs: b.learning.stored.sessions[0].activeMs, timerStartedAt: b.learning.stored.sessions[0].timerStartedAt }
+`)
+record('D3R：暂停会话改时区后不重新计时', pausedTimezone.afterChange === pausedTimezone.pausedMs && pausedTimezone.finalMs === pausedTimezone.pausedMs && pausedTimezone.timerStartedAt === null, JSON.stringify(pausedTimezone))
+
+await reset()
+const liveStats = await evalL(`
+  const started = b.learning.startSession({ mode: 'free', notebookId: null, quantity: 1, seed: 23 })
+  b.learning.reveal(started.session.id)
+  b.learning.setTestClock('2026-01-01T00:03:00.000Z')
+  b.learning.reveal(started.session.id)
+  return { liveDuration: b.learning.dailyTimeMs('2026-01-01'), cumulative: b.learning.cumulativeStats().durationMs, segments: b.learning.stored.timeSegments.length }
+`)
+record('D3R：统计可读取尚未结算的当前有效区间', liveStats.liveDuration >= 3 * 60000 && liveStats.cumulative >= 3 * 60000 && liveStats.segments === 0, JSON.stringify(liveStats))
+
 // ---------- 4. owner / 幂等 / 响应丢失 ----------
 await reset()
 const lost = await evalL(`
@@ -331,12 +356,22 @@ const owner = await evalL(`
   const oldSkip = b.learning.skipCurrent(session.id, 'review-device-a')
   const oldPause = b.learning.pauseSession(session.id, 'review-device-a')
   const oldEnd = b.learning.endSession(session.id, 'ended-by-user', 'review-device-a')
+  const beforeRefresh = { index: session.currentIndex, phase: session.phase, autoSkipped: session.autoSkippedWordIds.length }
+  const oldRefresh = b.learning.refreshSession(session.id, 'review-device-a')
+  const afterRefresh = { index: session.currentIndex, phase: session.phase, autoSkipped: session.autoSkippedWordIds.length }
   const newReveal = b.learning.reveal(session.id, 'review-device-b')
-  return { oldReveal, oldSkip, oldPause, oldEnd, newReveal, owner: session.ownerDeviceId, status: session.status }
+  return { oldReveal, oldSkip, oldPause, oldEnd, oldRefreshId: oldRefresh?.wordId ?? null, beforeRefresh, afterRefresh, newReveal, owner: session.ownerDeviceId, status: session.status }
 `)
 record(
   'D3R：接管后旧设备 reveal/skip/pause/end 全部拒绝',
-  owner.oldReveal === false && owner.oldSkip === false && owner.oldPause === false && owner.oldEnd === false && owner.newReveal === true,
+  owner.oldReveal === false &&
+    owner.oldSkip === false &&
+    owner.oldPause === false &&
+    owner.oldEnd === false &&
+    owner.beforeRefresh.index === owner.afterRefresh.index &&
+    owner.beforeRefresh.phase === owner.afterRefresh.phase &&
+    owner.beforeRefresh.autoSkipped === owner.afterRefresh.autoSkipped &&
+    owner.newReveal === true,
   JSON.stringify(owner),
 )
 
@@ -419,9 +454,9 @@ const partialInvalid = await evalL(`
   }
 `)
 record(
-  'D3R：部分失效保留已学结果，剩余失效才提前结束',
-  partialInvalid.status === 'ended' &&
-    partialInvalid.reason === 'remaining-invalid' &&
+  'D3R：中途失效但后续完成队列，保留结果并按完成处理',
+  partialInvalid.status === 'completed' &&
+    partialInvalid.reason === 'completed-with-invalid' &&
     partialInvalid.results === 2 &&
     partialInvalid.invalid >= 1,
   JSON.stringify(partialInvalid),

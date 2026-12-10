@@ -577,6 +577,37 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     bump()
   }
 
+  function addSource(
+    wordId: string,
+    source: V1WordSource,
+  ): { result: 'added' | 'duplicate' | 'missing' } {
+    const word = getWord(wordId)
+    if (!word || word.deletedAt) return { result: 'missing' }
+    if (word.sources.some((item) => item.id === source.id)) return { result: 'duplicate' }
+    word.sources.push({ ...source })
+    bump()
+    return { result: 'added' }
+  }
+
+  function markDocumentSources(documentId: string, deleted: boolean): void {
+    for (const word of words.value) {
+      for (const source of word.sources) {
+        if (source.documentId === documentId) source.documentDeleted = deleted
+      }
+    }
+    bump()
+  }
+
+  function removeSource(wordId: string, sourceId: string): boolean {
+    const word = getWord(wordId)
+    if (!word) return false
+    const before = word.sources.length
+    word.sources = word.sources.filter((source) => source.id !== sourceId)
+    if (word.sources.length === before) return false
+    bump()
+    return true
+  }
+
   function addDefinition(wordId: string, text: string): V1Definition | undefined {
     const word = getWord(wordId)
     if (!word || !text.trim()) return undefined
@@ -878,6 +909,9 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     notebookWordCount,
     notebookWords,
     addWord,
+    addSource,
+    markDocumentSources,
+    removeSource,
     mergeWord,
     softDeleteWord,
     restoreWord,

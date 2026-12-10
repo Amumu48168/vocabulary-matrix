@@ -1,6 +1,7 @@
 import type { Pinia } from 'pinia'
 import { useV1LibraryStore } from '@/v1/stores/library'
 import { useV1LearningStore } from '@/v1/stores/learning'
+import { useV1DocumentStore } from '@/v1/stores/documents'
 import * as learningRules from '@/v1/learning/rules'
 import { dayKey, splitIntervalByDay } from '@/v1/learning/time'
 
@@ -8,6 +9,7 @@ export interface V1TestBridge {
   pinia: Pinia
   library: ReturnType<typeof useV1LibraryStore>
   learning: ReturnType<typeof useV1LearningStore>
+  documents: ReturnType<typeof useV1DocumentStore>
   rules: typeof learningRules
   time: { dayKey: typeof dayKey; splitIntervalByDay: typeof splitIntervalByDay }
 }
@@ -28,6 +30,7 @@ export function installV1TestBridge(pinia: Pinia): void {
     pinia,
     library: useV1LibraryStore(pinia),
     learning: useV1LearningStore(pinia),
+    documents: useV1DocumentStore(pinia),
     rules: learningRules,
     time: { dayKey, splitIntervalByDay },
   }

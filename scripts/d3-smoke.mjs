@@ -330,6 +330,13 @@ const lostUi = await evaluate(`({
   retry: Boolean([...document.querySelectorAll('.v1-session-error button')].find((node) => node.textContent.includes('重试确认'))),
 })`)
 record('D3：响应丢失显示真实重试入口', lostUi.error.includes('响应丢失') && lostUi.retry, JSON.stringify(lostUi))
+const lostBlocked = await evaluate(`(() => {
+  const reveal = document.querySelector('.v1-reveal-button')
+  const skip = [...document.querySelectorAll('button')].find((node) => node.textContent.includes('跳过'))
+  const pause = [...document.querySelectorAll('button')].find((node) => node.textContent.includes('暂停并返回'))
+  return { reveal: reveal?.disabled, skip: skip?.disabled, pause: pause?.disabled }
+})()`)
+record('D3：响应丢失待确认期间禁止翻面/跳过/暂停', lostBlocked.reveal === true && lostBlocked.skip === true && lostBlocked.pause === true, JSON.stringify(lostBlocked))
 await clickVisibleText('重试确认')
 await sleep(600)
 const lostResolved = await evaluate(`(() => {

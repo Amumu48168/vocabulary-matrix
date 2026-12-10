@@ -197,7 +197,7 @@ async function main() {
 
   await viewport(1440, 900, false)
   await navigate('/v1/vocabulary')
-  await evaluate(`localStorage.removeItem('vm-v1-preferences-v1'); localStorage.removeItem('vm-v1-library-v1'); localStorage.removeItem('vm-v1-learning-v1')`)
+  await evaluate(`localStorage.removeItem('vm-v1-preferences-v1'); localStorage.removeItem('vm-v1-library-v1'); localStorage.removeItem('vm-v1-learning-v1'); localStorage.removeItem('vm-v1-documents-v1'); localStorage.removeItem('vm-v1-reader-device-v1'); sessionStorage.removeItem('vm-v1-documents-view-v1')`)
   await navigate('/v1/vocabulary')
 
   // ---------- D1-AC-01 六项导航 / 折叠 / 持久化 ----------
@@ -421,6 +421,19 @@ async function main() {
   await sleep(300)
 
   // ---------- D1-AC-08 任务抽屉框架 ----------
+  // D4 起任务中心改为共享文档任务；用测试桥创建确定性运行中任务，继续验证分离与未知进度。
+  await evaluate(`(() => {
+    const b = window.__VM_V1_TEST__
+    if (!b?.documents) return false
+    b.documents.setAutoAdvance(false)
+    const r = b.documents.executeImport(
+      b.documents.planImport([{ name: 'D1-task-frame.txt', kind: 'txt', sizeBytes: 400, text: 'A resilient reader should verify evidence.' }], null),
+      [{ action: 'import' }],
+      null,
+    )
+    b.documents.advanceTasks()
+    return r.createdDocumentIds.length > 0
+  })()`)
   await click('.v1-task-entry')
   await sleep(400)
   const taskInfo = await evaluate(`({
@@ -432,8 +445,8 @@ async function main() {
   record(
     'D1-AC-08 任务抽屉、运行/未读分离、未知进度',
     taskInfo.visible &&
-      String(taskInfo.summary).includes('2 运行中') &&
-      String(taskInfo.summary).includes('3 未读') &&
+      String(taskInfo.summary).includes('1 运行中') &&
+      String(taskInfo.summary).includes('未读') &&
       taskInfo.tabs.length === 4 &&
       taskInfo.indeterminate,
     `${taskInfo.summary}; tabs=${taskInfo.tabs.join('/')}`,

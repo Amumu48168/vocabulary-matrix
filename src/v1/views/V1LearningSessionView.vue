@@ -27,7 +27,7 @@
   </section>
   <section v-else class="v1-page v1-session-page">
     <header class="v1-session-head">
-      <button type="button" class="v1-button v1-button--ghost" @click="leaveSession">← 暂停并返回</button>
+      <button type="button" class="v1-button v1-button--ghost" :disabled="Boolean(lostSubmission)" @click="leaveSession">← 暂停并返回</button>
       <div class="v1-session-progress">
         <div>
           <span>{{ modeLabel(session.mode) }} · {{ session.notebookNameSnapshot || '全部个人词库' }}</span>
@@ -89,7 +89,7 @@
 
       <div v-if="!revealed" class="v1-card-front">
         <p>先回忆词义，再翻面查看释义。翻面前不能提交认识/不认识。</p>
-        <button type="button" class="v1-button v1-button--primary v1-reveal-button" :disabled="!isOwner" @click="reveal">翻面查看释义</button>
+        <button type="button" class="v1-button v1-button--primary v1-reveal-button" :disabled="!isOwner || Boolean(lostSubmission)" @click="reveal">翻面查看释义</button>
       </div>
 
       <div v-else class="v1-card-back">
@@ -129,10 +129,10 @@
     </V1StatusState>
 
     <footer v-if="current && !viewingPrevious" class="v1-session-footer">
-      <button type="button" class="v1-button v1-button--ghost" :disabled="progress.processed === 0" @click="showPrevious">上一张</button>
-      <button type="button" class="v1-button v1-button--ghost" :disabled="!isOwner || savingFeedback" @click="skip">跳过（不计分）</button>
+      <button type="button" class="v1-button v1-button--ghost" :disabled="progress.processed === 0 || Boolean(lostSubmission)" @click="showPrevious">上一张</button>
+      <button type="button" class="v1-button v1-button--ghost" :disabled="!isOwner || savingFeedback || Boolean(lostSubmission)" @click="skip">跳过（不计分）</button>
       <label class="v1-inline-check v1-session-autoplay">
-        <input v-model="autoPlay" type="checkbox" :disabled="!isOwner" @change="saveAutoPlay" />
+        <input v-model="autoPlay" type="checkbox" :disabled="!isOwner || Boolean(lostSubmission)" @change="saveAutoPlay" />
         自动播放（会话快照 · 模拟）
       </label>
       <details class="v1-session-debug">
@@ -221,6 +221,7 @@ const endReasonLabel = computed(() => {
   const map: Record<string, string> = {
     completed: '已完成',
     'completed-with-skipped': '完成（含仍跳过）',
+    'completed-with-invalid': '完成（含失效词）',
     'ended-by-user': '提前结束',
     'remaining-invalid': '剩余词汇失效',
   }
@@ -256,6 +257,10 @@ function touch(): void {
 
 function reveal(): void {
   touch()
+  if (lostSubmission.value) {
+    feedbackError.value = '响应丢失待确认：请先重试确认原反馈，不能翻面或推进下一卡'
+    return
+  }
   if (!session.value || !isOwner.value) {
     takeoverMessage.value = '当前设备已被另一设备接管，只读'
     return
@@ -273,6 +278,10 @@ function stableSubmissionId(result: V1FeedbackResult): string {
 
 function submit(result: V1FeedbackResult): void {
   touch()
+  if (lostSubmission.value && result !== lostSubmission.value.result) {
+    feedbackError.value = '响应丢失待确认：请先使用同一提交重试确认'
+    return
+  }
   if (!session.value || !isOwner.value) {
     takeoverMessage.value = '当前设备已被另一设备接管，只读'
     return
@@ -284,6 +293,7 @@ function submit(result: V1FeedbackResult): void {
     sessionId: sessionId.value,
     submissionId,
     result: submissionResult,
+    expectedWordId: lostSubmission.value ? undefined : current.value?.wordId,
     simulateFailure: !lostSubmission.value && simulateFailure.value,
     simulateLostResponse: !lostSubmission.value && simulateLostResponse.value,
   })
@@ -328,6 +338,10 @@ function retryLost(): void {
 
 function skip(): void {
   touch()
+  if (lostSubmission.value) {
+    feedbackError.value = '响应丢失待确认：请先重试确认原反馈，不能跳过或推进下一卡'
+    return
+  }
   if (!session.value || !isOwner.value) {
     takeoverMessage.value = '当前设备已被另一设备接管，只读'
     return
@@ -340,6 +354,10 @@ function skip(): void {
 }
 
 function showPrevious(): void {
+  if (lostSubmission.value) {
+    feedbackError.value = '响应丢失待确认：请先重试确认原反馈'
+    return
+  }
   const results = [...Object.values(session.value?.results ?? {})].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
   previousResult.value = results[results.length - 1] ?? null
   viewingPrevious.value = Boolean(previousResult.value)
@@ -350,6 +368,11 @@ function simulatePronunciation(): void {
 }
 
 function saveAutoPlay(): void {
+  if (lostSubmission.value) {
+    feedbackError.value = '响应丢失待确认：请先重试确认原反馈'
+    autoPlay.value = session.value?.autoPlaySnapshot ?? autoPlay.value
+    return
+  }
   if (!session.value) return
   if (!learning.setSessionAutoPlay(sessionId.value, autoPlay.value)) {
     takeoverMessage.value = '当前设备已被另一设备接管，自动播放设置被拒绝'
@@ -357,6 +380,10 @@ function saveAutoPlay(): void {
 }
 
 function leaveSession(): void {
+  if (lostSubmission.value) {
+    feedbackError.value = '响应丢失待确认：请先重试确认原反馈，不能暂停/离开'
+    return
+  }
   if (session.value?.status !== 'active') {
     void router.push('/v1/learning')
     return
@@ -371,6 +398,10 @@ function leaveSession(): void {
 function handleKeydown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement | null
   if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+  if (lostSubmission.value) {
+    if (event.key === 'Escape') feedbackError.value = '响应丢失待确认：请先重试确认原反馈'
+    return
+  }
   if (viewingPrevious.value) {
     if (event.key === 'Escape') viewingPrevious.value = false
     return
@@ -392,7 +423,7 @@ function handleKeydown(event: KeyboardEvent): void {
 function startIdleWatch(): void {
   idleTimer = setInterval(() => {
     refreshDuration()
-    if (!session.value || session.value.status !== 'active') return
+    if (!session.value || session.value.status !== 'active' || lostSubmission.value) return
     if (Date.now() - lastUiActivity >= 5 * 60 * 1000) {
       if (learning.pauseSession(sessionId.value)) {
         feedbackError.value = '空闲 5 分钟，已自动暂停；继续交互会恢复计时'
@@ -404,7 +435,7 @@ function startIdleWatch(): void {
 }
 
 function handleVisibility(): void {
-  if (!session.value || session.value.status !== 'active') return
+  if (!session.value || session.value.status !== 'active' || lostSubmission.value) return
   if (document.visibilityState === 'hidden') {
     learning.pauseSession(sessionId.value)
     refreshDuration()

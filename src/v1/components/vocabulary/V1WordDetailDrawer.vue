@@ -159,7 +159,13 @@
             <strong>{{ source.title }}</strong>
             <span>{{ source.location }}</span>
             <p>{{ source.excerpt }}</p>
-            <button type="button" class="v1-text-button" @click="simulateSourceJump(source.title)">模拟跳到来源（D4 预留）</button>
+            <RouterLink
+              v-if="source.documentId && !source.documentDeleted"
+              class="v1-text-button"
+              :to="sourceRoute(source)"
+            >跳到原文位置</RouterLink>
+            <span v-else-if="source.documentId" class="v1-history-deleted">原文已删除，来源快照保留</span>
+            <span v-else class="v1-drawer-note">历史模拟来源，无阅读器位置</span>
           </article>
         </details>
         <p v-else class="v1-empty-detail">暂无来源记录。</p>
@@ -184,7 +190,7 @@
       </section>
 
       <p class="v1-drawer-note">
-        模拟数据 · 系统释义原文只读；来源跳转在 D4 实现；发音与笔记不连接真实服务。
+        模拟数据 · 系统释义原文只读；文档来源可跳到模拟阅读器；发音与笔记不连接真实服务。
       </p>
     </div>
 
@@ -557,8 +563,11 @@ async function permanentDeleteChildItem(item: V1ChildItem): Promise<void> {
   emit('changed')
 }
 
-function simulateSourceJump(title: string): void {
-  ElMessage.info(`模拟来源跳转：${title}（阅读器在 D4 实现）`)
+function sourceRoute(source: { documentId?: string; candidateId?: string; pageIndex?: number }): string {
+  const query = new URLSearchParams({ source: '1' })
+  if (source.candidateId) query.set('candidate', source.candidateId)
+  if (source.pageIndex !== undefined) query.set('page', String(source.pageIndex))
+  return `/v1/documents/${source.documentId}/reader?${query.toString()}`
 }
 
 async function deleteWord(): Promise<void> {

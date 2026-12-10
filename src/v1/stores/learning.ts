@@ -263,17 +263,20 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
 
   function updatePreferences(input: Partial<V1LearningPreferences>): void {
     const timezoneChanged = Boolean(input.timezone && input.timezone !== stored.value.preferences.timezone)
-    const activeIds = stored.value.sessions.filter((session) => session.status === 'active').map((session) => session.id)
+    const activeTimingIds = stored.value.sessions
+      .filter((session) => session.status === 'active' && session.timerStartedAt)
+      .map((session) => session.id)
     if (timezoneChanged) {
       // 时区变更前先按旧时区结算活动区间，历史日期不重算。
-      for (const id of activeIds) {
+      // 只恢复原先确实在计时的会话；暂停会话保持暂停，不重新启动。
+      for (const id of activeTimingIds) {
         const session = getSession(id)
         if (session) flushSession(session)
       }
     }
     stored.value.preferences = { ...stored.value.preferences, ...input }
     if (timezoneChanged) {
-      for (const id of activeIds) {
+      for (const id of activeTimingIds) {
         const session = getSession(id)
         if (session && session.status === 'active') {
           session.timerStartedAt = nowIso()
@@ -433,12 +436,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
         persist()
         return currentItem(session)
       }
-      const hasRemainingInvalid = session.autoSkippedWordIds.length > 0
-      finishSession(
-        session,
-        hasRemainingInvalid ? 'remaining-invalid' : 'completed',
-        hasRemainingInvalid ? 'ended' : 'completed',
-      )
+      finishAfterQueue(session)
       return null
     }
     while (session.reviewIndex < session.reviewQueue.length) {
@@ -452,12 +450,26 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
       if (!session.autoSkippedWordIds.includes(wordId)) session.autoSkippedWordIds.push(wordId)
       session.reviewIndex += 1
     }
-    if (session.autoSkippedWordIds.length) {
-      finishSession(session, 'remaining-invalid', 'ended')
-    } else {
-      finishSession(session, session.stillSkippedWordIds.length ? 'completed-with-skipped' : 'completed', 'completed')
-    }
+    finishAfterQueue(session)
     return null
+  }
+
+  function finishAfterQueue(session: V1LearningSession): void {
+    const hasFeedback = Object.keys(session.results).length > 0
+    const hasInvalid = session.autoSkippedWordIds.length > 0
+    const hasStillSkipped = session.stillSkippedWordIds.length > 0
+    // P-02：只有“没有产生任何有效反馈且队列剩余全部失效”才是提前结束；
+    // 有反馈或正常走完的中途失效属于完成，并保留失效名单。
+    if (hasInvalid && !hasFeedback) {
+      finishSession(session, 'remaining-invalid', 'ended')
+      return
+    }
+    const reason = hasInvalid
+      ? 'completed-with-invalid'
+      : hasStillSkipped
+        ? 'completed-with-skipped'
+        : 'completed'
+    finishSession(session, reason, 'completed')
   }
 
   function touchSession(session: V1LearningSession): void {
@@ -558,9 +570,20 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
     return true
   }
 
-  function refreshSession(sessionId: string): V1QueueItemSnapshot | null {
+  function peekCurrentItem(session: V1LearningSession): V1QueueItemSnapshot | null {
+    if (session.status !== 'active') return null
+    if (session.phase === 'review-skipped') {
+      const wordId = session.reviewQueue[session.reviewIndex]
+      return wordId ? session.queue.find((item) => item.wordId === wordId) ?? null : null
+    }
+    return session.queue[session.currentIndex] ?? null
+  }
+
+  function refreshSession(sessionId: string, deviceId = currentDeviceId.value): V1QueueItemSnapshot | null {
     const session = getSession(sessionId)
     if (!session) return null
+    // 旧设备只读：不得通过 currentItem 触发自动跳过、阶段推进或结束。
+    if (session.ownerDeviceId !== deviceId) return peekCurrentItem(session)
     return currentItem(session)
   }
 
@@ -609,6 +632,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
     submissionId: string
     result: V1FeedbackResult
     deviceId?: string
+    expectedWordId?: string
     simulateFailure?: boolean
     simulateLostResponse?: boolean
   }): V1FeedbackOutcome {
@@ -631,6 +655,9 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
     }
     const item = currentItem(session)
     if (!item) return { status: 'invalid-session', message: '没有当前卡片' }
+    if (input.expectedWordId && item.wordId !== input.expectedWordId) {
+      return { status: 'not-current', message: '目标卡片已变化，请刷新后重试' }
+    }
     if (session.revealedWordId !== item.wordId) return { status: 'not-revealed', message: '翻面前不能反馈' }
     if (input.simulateFailure) {
       return { status: 'failed', message: '模拟保存失败，当前卡与选择已保留' }
@@ -733,18 +760,27 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
       return { processed: 0, planned: 0, remaining: 0, stillSkipped: 0, invalid: 0, phase: null, mainRemaining: 0, reviewRemaining: 0 }
     }
     const processed = Object.keys(session.results).length
-    const mainRemaining = Math.max(0, session.queue.length - session.currentIndex)
-    const reviewRemaining = session.phase === 'review-skipped'
-      ? Math.max(0, session.reviewQueue.length - session.reviewIndex)
-      : 0
+    const inReview = session.phase === 'review-skipped'
+    const mainRemaining = inReview ? 0 : Math.max(0, session.queue.length - session.currentIndex)
+    const reviewRemaining = inReview ? Math.max(0, session.reviewQueue.length - session.reviewIndex) : 0
     const planned = session.queue.length + session.reviewQueue.length
-    const pendingReviewSkips = session.skippedWordIds.length
+    const pendingMainSkips = inReview
+      ? 0
+      : new Set(
+          session.skippedWordIds.filter(
+            (wordId) => !session.results[wordId] && !session.stillSkippedWordIds.includes(wordId),
+          ),
+        ).size
+    const remaining = inReview ? reviewRemaining : mainRemaining + pendingMainSkips
+    const stillSkipped = inReview
+      ? new Set(session.stillSkippedWordIds).size
+      : pendingMainSkips
     return {
       processed,
       planned,
-      remaining: Math.max(0, mainRemaining + reviewRemaining + pendingReviewSkips),
-      stillSkipped: session.skippedWordIds.length + session.stillSkippedWordIds.length,
-      invalid: session.autoSkippedWordIds.length,
+      remaining: Math.max(0, remaining),
+      stillSkipped,
+      invalid: new Set(session.autoSkippedWordIds).size,
       phase: session.phase,
       mainRemaining,
       reviewRemaining,
@@ -805,11 +841,31 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
     return eventsForDay(day).length
   }
 
+  function liveIntervalsByDay(): Array<{ day: string; start: number; end: number }> {
+    const now = nowMs()
+    const result: Array<{ day: string; start: number; end: number }> = []
+    for (const session of stored.value.sessions) {
+      if (session.status !== 'active' || !session.timerStartedAt) continue
+      const start = new Date(session.timerStartedAt).getTime()
+      const last = session.lastActivityAt ? new Date(session.lastActivityAt).getTime() : start
+      const end = Math.min(now, last + IDLE_PAUSE_MS)
+      if (end <= start) continue
+      for (const interval of splitIntervalByDay(new Date(start).toISOString(), new Date(end).toISOString(), timezone())) {
+        result.push({ day: interval.day, start: interval.startMs, end: interval.endMs })
+      }
+    }
+    return result
+  }
+
   function mergedDurationByDay(day: string): number {
-    const intervals = stored.value.timeSegments
-      .filter((segment) => segment.day === day)
-      .map((segment) => [new Date(segment.startedAt).getTime(), new Date(segment.endedAt).getTime()])
-      .sort((a, b) => a[0] - b[0])
+    const intervals = [
+      ...stored.value.timeSegments
+        .filter((segment) => segment.day === day)
+        .map((segment) => [new Date(segment.startedAt).getTime(), new Date(segment.endedAt).getTime()] as [number, number]),
+      ...liveIntervalsByDay()
+        .filter((interval) => interval.day === day)
+        .map((interval) => [interval.start, interval.end] as [number, number]),
+    ].sort((a, b) => a[0] - b[0])
     let total = 0
     let cursorStart: number | null = null
     let cursorEnd = 0
@@ -845,6 +901,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
     const feedbackDays = new Set<string>()
     for (const event of stored.value.events) feedbackDays.add(event.effectiveDay)
     const durationDays = new Set(stored.value.timeSegments.map((segment) => segment.day))
+    for (const interval of liveIntervalsByDay()) durationDays.add(interval.day)
     const sortedDays = [...feedbackDays].sort()
     let longest = 0
     let running = 0
@@ -917,6 +974,9 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
         (session) =>
           session.startDaySnapshot === day ||
           session.behaviorDays.includes(day) ||
+          (session.status === 'active' &&
+            session.timerStartedAt &&
+            liveIntervalsByDay().some((interval) => interval.day === day)) ||
           stored.value.timeSegments.some(
             (segment) => segment.sessionId === session.id && segment.day === day,
           ),

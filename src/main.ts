@@ -10,6 +10,7 @@ import router from './router'
 import { initTheme } from './composables/useTheme'
 import { installV1TestBridge } from './v1/testBridge'
 import { useV1LearningStore } from './v1/stores/learning'
+import { useV1DocumentStore } from './v1/stores/documents'
 import './styles/index.css'
 import './v1/styles/index.css'
 
@@ -21,8 +22,12 @@ const pinia = createPinia()
 app.use(pinia)
 const learningStore = useV1LearningStore(pinia)
 learningStore.initialize()
+const documentStore = useV1DocumentStore(pinia)
 router.afterEach(() => learningStore.reconcileDecay())
 window.setInterval(() => learningStore.reconcileDecay(), 60_000)
+window.setInterval(() => {
+  if (documentStore.autoAdvance) documentStore.advanceTasks()
+}, 500)
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') learningStore.reconcileDecay()
 })
