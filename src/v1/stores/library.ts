@@ -7,6 +7,7 @@ import {
   emitWordSoftDeleted,
 } from '@/v1/learning/lifecycle'
 import { scoreToProficiency } from '@/v1/learning/rules'
+import { makeUniqueId } from '@/v1/utils/id'
 import type {
   V1ChildItem,
   V1Definition,
@@ -390,12 +391,12 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     const existing = findActiveByTerm(input.term)
     if (existing) return { result: 'duplicate', wordId: existing.id }
     const word: V1Word = {
-      id: `v1-word-local-${Date.now()}`,
+      id: makeUniqueId('v1-word-local'),
       term: input.term.trim(),
       partOfSpeech: input.partOfSpeech.trim() || '—',
       definitions: input.definitions
         .map((text, index) => ({
-          id: `v1-def-${Date.now()}-${index}`,
+          id: makeUniqueId('v1-def'),
           text: text.trim(),
           source: '手动添加（模拟）',
           order: index,
@@ -410,7 +411,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
       notes: input.note?.trim()
         ? [
             {
-              id: `v1-note-${Date.now()}`,
+              id: makeUniqueId('v1-note'),
               category: '用法' as V1NoteCategory,
               content: input.note.trim(),
               deletedAt: null,
@@ -440,7 +441,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
       const value = text.trim()
       if (!value || existing.has(value)) continue
       word.definitions.push({
-        id: `v1-def-${Date.now()}-${word.definitions.length}`,
+        id: makeUniqueId('v1-def'),
         text: value,
         source: '合并补充（模拟）',
         order: word.definitions.length,
@@ -454,7 +455,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     for (const notebookId of input.notebookIds ?? []) addWordToNotebook(wordId, notebookId)
     if (input.note?.trim()) {
       word.notes.push({
-        id: `v1-note-${Date.now()}`,
+        id: makeUniqueId('v1-note'),
         category: '用法',
         content: input.note.trim(),
         deletedAt: null,
@@ -487,6 +488,16 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     return { result: 'restored' }
   }
 
+  /** 撤销本次新建词专用：不触发用户“永久删除”语义/学习生命周期。 */
+  function undoCreatedWord(wordId: string): boolean {
+    const word = getWord(wordId)
+    if (!word) return false
+    for (const notebook of notebooks.value) notebook.wordOrder = notebook.wordOrder.filter((id) => id !== wordId)
+    words.value = words.value.filter((item) => item.id !== wordId)
+    bump()
+    return true
+  }
+
   function permanentDeleteWord(wordId: string): void {
     const word = getWord(wordId)
     if (!word) return
@@ -498,7 +509,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
 
   function createNotebook(input: { name: string; description: string; color: string; icon: string }): V1Notebook {
     const notebook: V1Notebook = {
-      id: `v1-nb-local-${Date.now()}`,
+      id: makeUniqueId('v1-nb-local'),
       name: input.name.trim(),
       description: input.description.trim(),
       color: input.color,
@@ -598,6 +609,21 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     bump()
   }
 
+  function updateSourceSnapshot(
+    wordId: string,
+    sourceId: string,
+    input: { location: string; excerpt: string; occurrences: NonNullable<V1WordSource['occurrences']> },
+  ): boolean {
+    const word = getWord(wordId)
+    const source = word?.sources.find((item) => item.id === sourceId)
+    if (!source) return false
+    source.location = input.location
+    source.excerpt = input.excerpt
+    source.occurrences = input.occurrences.map((item) => ({ ...item }))
+    bump()
+    return true
+  }
+
   function removeSource(wordId: string, sourceId: string): boolean {
     const word = getWord(wordId)
     if (!word) return false
@@ -612,7 +638,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     const word = getWord(wordId)
     if (!word || !text.trim()) return undefined
     const definition: V1Definition = {
-      id: `v1-def-local-${Date.now()}`,
+      id: makeUniqueId('v1-def-local'),
       text: text.trim(),
       source: '手动添加（模拟）',
       order: word.definitions.length,
@@ -633,7 +659,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     )
     if (!word || !sourceDefinition) return undefined
     const definition: V1Definition = {
-      id: `v1-def-copy-${Date.now()}`,
+      id: makeUniqueId('v1-def-copy'),
       text: text?.trim() || sourceDefinition.text,
       source: '复制自系统释义（模拟）',
       order: word.definitions.length,
@@ -699,7 +725,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     const word = getWord(wordId)
     if (!word || !phrase.trim()) return
     word.phrases.push({
-      id: `v1-phrase-local-${Date.now()}`,
+      id: makeUniqueId('v1-phrase-local'),
       phrase: phrase.trim(),
       meaning: meaning.trim(),
       definitionId,
@@ -712,7 +738,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     const word = getWord(wordId)
     if (!word || !sentence.trim()) return
     word.examples.push({
-      id: `v1-example-local-${Date.now()}`,
+      id: makeUniqueId('v1-example-local'),
       sentence: sentence.trim(),
       translation: translation.trim(),
       definitionId,
@@ -753,7 +779,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     const word = getWord(wordId)
     if (!word || !content.trim()) return undefined
     const note: V1Note = {
-      id: `v1-note-local-${Date.now()}`,
+      id: makeUniqueId('v1-note-local'),
       category,
       content: content.trim(),
       deletedAt: null,
@@ -781,7 +807,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     const word = getWord(wordId)
     if (!word || !label.trim()) return undefined
     const pronunciation: V1Pronunciation = {
-      id: `v1-pron-local-${Date.now()}`,
+      id: makeUniqueId('v1-pron-local'),
       label: label.trim(),
       source: '美式英语 · 正常速度 1.0x · 模拟语音资源（无真实音频）',
       deletedAt: null,
@@ -911,10 +937,12 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     addWord,
     addSource,
     markDocumentSources,
+    updateSourceSnapshot,
     removeSource,
     mergeWord,
     softDeleteWord,
     restoreWord,
+    undoCreatedWord,
     permanentDeleteWord,
     createNotebook,
     updateNotebook,

@@ -243,7 +243,7 @@ record(
 
 const merge = await evalD(`
   const doc = d.activeDocuments.find((item) => item.kind === 'txt')
-  const target = d.candidatesFor(doc.id)[0]
+  const target = d.addManualCandidate(doc.id, 'mergeprobe', 0, 0, 10)
   d.updateCandidate(target.id, { definition: '人工纠正释义', lemma: 'manuallemma' })
   d.setCandidateStatus(target.id, 'ignored')
   const beforeOccurrences = target.occurrences.length
@@ -532,9 +532,9 @@ const undoExisting = await evalD(`
     (word) => !word.deletedAt && !d.candidatesFor(doc.id).some((candidate) => candidate.term.toLowerCase() === word.term.toLowerCase()),
   )
   const candidate = d.addManualCandidate(doc.id, existing.term, 0, 0, existing.term.length)
-  const added = d.addCandidateToLibrary(candidate.id, {})
+  const record = d.latestUndoFor(doc.id)
   const sourceBefore = b.library.getWord(existing.id).sources.length
-  const undo = d.undoAdd(added.undoId)
+  const undo = d.undoAdd(record.id)
   const sourceAfter = b.library.getWord(existing.id).sources.length
   return { undo, sourceBefore, sourceAfter, candidateStatus: d.getCandidate(candidate.id).status, wordExists: Boolean(b.library.getWord(existing.id)) }
 `)
@@ -617,6 +617,192 @@ const singleActiveExtract = await evalD(`
   return { first: Boolean(first), second: second === null }
 `)
 record('D4：每文档最多一个活跃提取任务', singleActiveExtract.first && singleActiveExtract.second, JSON.stringify(singleActiveExtract))
+
+const undoEdits = await evalD(`
+  const doc = d.activeDocuments.find((item) => item.kind === 'txt')
+  const candidate = d.addManualCandidate(doc.id, 'undotextprobe', 0, 0, 13)
+  d.updateCandidate(candidate.id, { definition: '撤销编辑保护' })
+  const added = d.addCandidateToLibrary(candidate.id, {})
+  b.library.addDefinition(added.wordId, '后续新增释义')
+  const wordUndo = d.undoAdd(added.undoId)
+  const candidate2 = d.addManualCandidate(doc.id, 'undocandidateprobe', 0, 0, 20)
+  d.updateCandidate(candidate2.id, { definition: '撤销候选保护' })
+  const added2 = d.addCandidateToLibrary(candidate2.id, {})
+  d.updateCandidate(candidate2.id, { definition: '入库后人工修改' })
+  const candidateUndo = d.undoAdd(added2.undoId)
+  return { wordUndo, wordExists: Boolean(b.library.getWord(added.wordId)), candidateUndo, candidate2Status: d.getCandidate(candidate2.id)?.status, word2Exists: Boolean(b.library.getWord(added2.wordId)) }
+`)
+record(
+  'D4：撤销检测新增释义/候选后续编辑，冲突保留数据',
+  undoEdits.wordUndo.status === 'conflict' &&
+    undoEdits.wordExists &&
+    undoEdits.candidateUndo.status === 'conflict' &&
+    undoEdits.candidate2Status === 'included' &&
+    undoEdits.word2Exists,
+  JSON.stringify(undoEdits),
+)
+
+const independentBatches = await evalD(`
+  const doc = d.activeDocuments.find((item) => item.kind === 'txt')
+  const first = d.addManualCandidate(doc.id, 'batchone', 0, 0, 8)
+  d.updateCandidate(first.id, { definition: '第一批' })
+  const firstResult = d.addCandidateToLibrary(first.id, {})
+  const second = d.addManualCandidate(doc.id, 'batchtwo', 0, 0, 8)
+  d.updateCandidate(second.id, { definition: '第二批' })
+  const secondResult = d.addCandidateToLibrary(second.id, {})
+  const secondRecord = d.latestUndoFor(doc.id)
+  const batchDifferent = firstResult.batchId !== secondResult.batchId
+  const undoSecond = d.undoBatch(secondResult.batchId)
+  return {
+    batchDifferent,
+    undoSecond,
+    firstCandidate: d.getCandidate(first.id).status,
+    secondCandidate: d.getCandidate(second.id).status,
+    firstWordExists: Boolean(b.library.getWord(firstResult.wordId)),
+    secondWordExists: Boolean(b.library.getWord(secondResult.wordId)),
+    latestBatch: secondRecord?.batchId,
+  }
+`)
+record(
+  'D4：独立两次入库只撤销指定批次',
+  independentBatches.batchDifferent &&
+    independentBatches.firstCandidate === 'included' &&
+    independentBatches.secondCandidate === 'pending' &&
+    independentBatches.firstWordExists &&
+    independentBatches.secondWordExists === false,
+  JSON.stringify(independentBatches),
+)
+
+const sameMillisIds = await evalD(`
+  const ids = []
+  for (let index = 0; index < 30; index += 1) {
+    const result = b.library.addWord({ term: 'idprobe' + index, partOfSpeech: 'n.', definitions: ['唯一性测试'] })
+    ids.push(result.wordId)
+  }
+  return { unique: new Set(ids).size, total: ids.length }
+`)
+record('D4：同一毫秒批量新建实体 ID 唯一', sameMillisIds.unique === sameMillisIds.total, JSON.stringify(sameMillisIds))
+
+const manualExisting = await evalD(`
+  const doc = d.getDocument('v1-doc-academic-txt')
+  const page = doc.pages[0]
+  const text = page.text ?? ''
+  const term = 'evidence'
+  const first = text.indexOf(term)
+  const second = text.indexOf(term, first + 1)
+  let active = b.library.findActiveByTerm(term)
+  if (!active) {
+    const created = b.library.addWord({ term, partOfSpeech: 'n.', definitions: ['证据；依据'] })
+    active = b.library.getWord(created.wordId)
+  }
+  const firstCandidate = d.addManualCandidate(doc.id, term, 0, first, first + term.length, { strictPosition: true })
+  const candidate = d.addManualCandidate(doc.id, term, 0, second, second + term.length, { strictPosition: true })
+  const invalid = d.addManualCandidate(doc.id, term, 0, first, first + 3, { strictPosition: true })
+  const source = candidate?.wordId ? b.library.getWord(candidate.wordId)?.sources.find((item) => item.candidateId === candidate.id) : null
+  return { active: Boolean(active), first, second, status: candidate?.status, occurrenceStarts: candidate?.occurrences.map((item) => item.startOffset), sourceCount: source?.occurrences?.length ?? 0, invalid }
+`)
+record(
+  'D4：手选已有词直接关联，同词第二处与聚合来源可定位',
+  manualExisting.active &&
+    manualExisting.first >= 0 &&
+    manualExisting.second > manualExisting.first &&
+    manualExisting.status === 'linked' &&
+    manualExisting.occurrenceStarts.some((value) => value === manualExisting.second) &&
+    manualExisting.sourceCount >= 2 &&
+    manualExisting.invalid === null,
+  JSON.stringify(manualExisting),
+)
+
+const importIdentity = await evalD(`
+  const text = 'Rename identity probe. A resilient framework should verify evidence.'
+  const first = d.executeImport(d.planImport([{ name: 'identity-a.txt', kind: 'txt', sizeBytes: 700, text }], null), [{ action: 'import' }], null)
+  const renamedPlan = d.planImport([{ name: 'identity-renamed.txt', kind: 'txt', sizeBytes: 900, text }], null)
+  const pdfIdentityA = 'sha256:same-size-a'
+  const pdfIdentityB = 'sha256:same-size-b'
+  const pdfPlanA = d.planImport([{ name: 'same-name.pdf', kind: 'pdf', sizeBytes: 5000, contentIdentity: pdfIdentityA }], null)
+  const pdfPlanB = d.planImport([{ name: 'same-name.pdf', kind: 'pdf', sizeBytes: 5000, contentIdentity: pdfIdentityB }], null)
+  return { first, renamed: renamedPlan[0].status, pdfA: pdfPlanA[0].status, pdfB: pdfPlanB[0].status }
+`)
+record(
+  'D4：同内容改名识别重复，同名同大小不同内容可区分',
+  importIdentity.first.items[0].status === 'success' &&
+    importIdentity.renamed === 'duplicate-content' &&
+    importIdentity.pdfA === 'ready' &&
+    importIdentity.pdfB === 'ready',
+  JSON.stringify(importIdentity),
+)
+
+const batchAudit = await evalD(`
+  const doc = d.activeDocuments.find((item) => item.kind === 'txt')
+  const a = d.addManualCandidate(doc.id, 'ignorebatchone', 0, 0, 15)
+  const c = d.addManualCandidate(doc.id, 'ignorebatchtwo', 0, 0, 15)
+  const before = [a.id, c.id]
+  const ignored = d.batchIgnoreCandidates(before)
+  const restored = d.batchRestorePending(before)
+  const trashedWord = b.library.activeWords.find((word) => !word.deletedAt)
+  b.library.softDeleteWord(trashedWord.id)
+  const pending = d.addManualCandidate(doc.id, trashedWord.term, 0, 0, trashedWord.term.length)
+  d.updateCandidate(pending.id, { definition: '批量重试关联' })
+  const linkPending = d.addCandidateToLibrary(pending.id, {})
+  const retried = d.batchRetryLink([pending.id], {})
+  return { ignored, restored, linkPending, retried, status: d.getCandidate(pending.id)?.status }
+`)
+record(
+  'D4：批量忽略/恢复/重试关联逐项资格与真实结果',
+  batchAudit.ignored.every((item) => item.status === 'success') &&
+    batchAudit.restored.every((item) => item.status === 'success') &&
+    batchAudit.linkPending.status === 'trashed' &&
+    batchAudit.retried[0].status === 'success' &&
+    batchAudit.status === 'linked',
+  JSON.stringify(batchAudit),
+)
+
+const lifecycle = await evalD(`
+  const doc = d.getDocument('v1-doc-business-txt')
+  const wasFavorite = doc.favorite
+  d.softDeleteDocument(doc.id)
+  const afterDelete = { favorite: doc.favorite, hidden: !d.getDocument(doc.id), parse: doc.parseStatus, extract: doc.extractStatus }
+  const activePermanent = d.permanentDeleteDocument('v1-doc-economist')
+  d.restoreDocument(doc.id)
+  const afterRestore = { favorite: d.getDocument(doc.id)?.favorite, visible: Boolean(d.getDocument(doc.id)) }
+  return { wasFavorite, afterDelete, activePermanent, afterRestore }
+`)
+record(
+  'D4：软删保留收藏，永久删除仅限回收站',
+  lifecycle.wasFavorite === true &&
+    lifecycle.afterDelete.favorite === true &&
+    lifecycle.afterDelete.hidden &&
+    lifecycle.activePermanent.status === 'failure' &&
+    lifecycle.afterRestore.favorite === true &&
+    lifecycle.afterRestore.visible,
+  JSON.stringify(lifecycle),
+)
+
+const zeroReview = await evalD(`
+  const failed = d.executeImport(d.planImport([{ name: 'zero-review-fail.pdf', kind: 'pdf', sizeBytes: 800, simulateParseFailure: true }], null), [{ action: 'import' }], null)
+  d.runAllTasks(20)
+  const failedDoc = d.getDocument(failed.createdDocumentIds[0])
+  const scanned = d.getDocument('v1-doc-scanned')
+  return { failedReview: failedDoc.reviewStatus, failedCandidates: d.candidateCounts(failedDoc.id).total, scannedReview: scanned.reviewStatus, scannedCandidates: d.candidateCounts(scanned.id).total }
+`)
+record(
+  'D4：未提取零候选审核未开始，成功提取零候选完成 0/0',
+  zeroReview.failedReview === 'not-started' && zeroReview.failedCandidates === 0 && zeroReview.scannedReview === 'completed' && zeroReview.scannedCandidates === 0,
+  JSON.stringify(zeroReview),
+)
+
+const originalText = await evalD(`
+  const text = '\\n\\nFirst paragraph.\\n\\nSecond paragraph.\\n'
+  const result = d.executeImport(d.planImport([{ name: 'blank-lines.txt', kind: 'txt', sizeBytes: 500, text }], null), [{ action: 'import' }], null)
+  const doc = d.getDocument(result.createdDocumentIds[0])
+  const pdf = d.prepareDownload('v1-doc-economist')
+  return { preserved: doc.sourceText === text && doc.pages[0].text === text, pdfDownloadable: pdf?.downloadable, pdfReason: pdf?.reason }
+`)
+record(
+  'D4：原文保留前后空行，PDF 不生成伪下载文件',
+  originalText.preserved && originalText.pdfDownloadable === false && originalText.pdfReason.includes('未实装'),
+  JSON.stringify(originalText),
+)
 
 const finalState = await evalD(`
   const counts = d.candidateCounts('v1-doc-economist')

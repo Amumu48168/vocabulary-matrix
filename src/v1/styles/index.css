@@ -3688,3 +3688,12 @@ html[data-v1-active] .el-pagination.is-background .el-pager li.is-active {
 
 
 .v1-task-deleted { color: var(--v1-danger); font-size: 9px; }
+
+
+.v1-candidate-batch-message details { margin-top: 4px; }
+.v1-candidate-batch-message summary { cursor: pointer; color: var(--v1-accent); }
+.v1-candidate-batch-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; padding: 3px 0; border-top: 1px solid var(--v1-border); font-size: 9px; }
+.v1-candidate-batch-item span:last-child { grid-column: 1 / -1; color: var(--v1-muted); }
+.v1-candidate-batch-item .success { color: var(--v1-success); }
+.v1-candidate-batch-item .failed { color: var(--v1-danger); }
+.v1-candidate-batch-item .skipped { color: var(--v1-muted-2); }

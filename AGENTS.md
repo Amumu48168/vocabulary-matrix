@@ -30,7 +30,7 @@ D1、D2 已获有条件通过；D3 已获有条件通过并完成首批遗留修
 
 - 词库：`localStorage['vm-v1-library-v1']`，版本 1。
 - 学习：`localStorage['vm-v1-learning-v1']`，版本 2。
-- 文档库：`localStorage['vm-v1-documents-v1']`，版本 1。
+- 文档库：`localStorage['vm-v1-documents-v1']`，版本 2（撤销快照/内容身份 schema）。
 - 阅读器设备偏好：`localStorage['vm-v1-reader-device-v1']`。
 - 文档列表返回上下文：`sessionStorage['vm-v1-documents-view-v1']`。
 - 学习设备：`sessionStorage['vm-v1-learning-device-v1']`。
@@ -44,13 +44,13 @@ D1、D2 已获有条件通过；D3 已获有条件通过并完成首批遗留修
 - 共享状态：`stores/library.ts`、`stores/learning.ts`、`stores/documents.ts`。
 - 文档纯提取/日期/编码逻辑在 `src/v1/documents/`，页面不得重复状态机。
 - 任务由页面 tick 与确定性测试时钟推进；不伪造后台执行/ETA/日志。
-- 阅读器中文档高亮颜色只表达候选审核状态，不使用熟练度颜色。
+- 阅读器中文档高亮颜色只表达候选审核状态，不使用熟练度颜色；手选以 DOM Range 实际偏移为准，来源/候选/搜索定位到具体位置。
 - 文档来源不可变；D2 来源真实跳转模拟阅读器；删除/恢复只影响可用性快照。
 - 不伪造真实 PDF 解析、OCR、通用 NLP、词典、音频、服务端锁或容量预留。
 
 ## D3 遗留要求
 
-- P-02：只有无反馈且剩余全部失效才 `remaining-invalid/ended`；中途失效但正常走完为 `completed-with-invalid`。
+- P-02：末词仍失效（含已答首词后尾部全失效）才 `remaining-invalid/ended`；失效在中间、末词正常完成为 `completed-with-invalid`。
 - 改时区仅恢复原实际计时会话；暂停会话保持暂停。
 - sessionProgress 按阶段/唯一项计算；复习结束剩余 0。
 - 响应丢失待确认期间禁止推进；稳定提交 ID；旧设备 refresh 只读。
@@ -64,7 +64,8 @@ D1、D2 已获有条件通过；D3 已获有条件通过并完成首批遗留修
 - 解析/提取/审核独立状态；任务每文档最多一个活跃提取；删除文档阻止迟到写入。
 - 手动候选不受自动过滤；增量提取保护人工修正/状态；候选去重并保留全部位置。
 - 已有有效词只加来源/关系，不覆盖释义/POS/熟练度/历史；永久删除后主动新身份，不自动复活。
-- 10 秒撤销只处理本次新建且无后续依赖；冲突保留并提示人工处理。
+- 10 秒撤销按精确 batchId 只处理本次新建且无候选/词汇/来源/关系/学习等后续依赖；冲突保留并逐项提示；撤销新建词不触发用户永久删除语义。
+- 内容身份按实际文本/字节哈希；同内容改名识别重复，同名不同内容可区分；PDF 不生成伪下载文件。
 - 回收站恢复不自动重启任务；只读预览 store 拒绝写入。
 
 ## 验证
@@ -101,10 +102,10 @@ node scripts/smoke-test.mjs
 - D2：`scripts/d2-smoke.mjs`（42）
 - D2 复核：`scripts/d2-review-smoke.mjs`（28）
 - D3 规则：`scripts/d3-rules-test.mjs`（24）
-- D3 定向复核：`scripts/d3-review-smoke.mjs`（21）
+- D3 定向复核：`scripts/d3-review-smoke.mjs`（22）
 - D3 E2E：`scripts/d3-smoke.mjs`（25）
-- D4 规则：`scripts/d4-rules-test.mjs`（31）
-- D4 E2E：`scripts/d4-smoke.mjs`（22）
+- D4 规则：`scripts/d4-rules-test.mjs`（40）
+- D4 E2E：`scripts/d4-smoke.mjs`（24）
 - 对比度：`scripts/d1-contrast.mjs`（19 静态色值）
 - V0.9：`scripts/smoke-test.mjs`（32）
 - D4 报告：`docs/v1/D4-IMPLEMENTATION-REPORT.md`

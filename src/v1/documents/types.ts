@@ -102,6 +102,8 @@ export interface V1DocumentCandidate {
   documentId: string
   term: string
   lemma: string
+  originalTerm: string
+  originalLemma: string
   partOfSpeech: string
   definition: string
   definitionSource: string
@@ -148,12 +150,15 @@ export interface V1DocumentOperationResult {
 
 export interface V1DocumentUndoRecord {
   id: string
+  batchId: string
   documentId: string
   candidateIds: string[]
   wordIds: string[]
   createdWordIds: string[]
-  sourceIds: string[]
-  notebookLinkIds: string[]
+  addedSources: Array<{ wordId: string; sourceId: string }>
+  addedNotebookLinks: Array<{ wordId: string; notebookId: string }>
+  candidateSnapshots: Record<string, string>
+  wordSnapshots: Record<string, string>
   createdAt: string
   expiresAt: string
   used: boolean
@@ -184,6 +189,7 @@ export interface V1ImportInput {
   encodingNote?: string | null
   encodingSimulated?: boolean
   bytesBase64?: string | null
+  contentIdentity?: string | null
 }
 
 export interface V1ImportPlanItem {

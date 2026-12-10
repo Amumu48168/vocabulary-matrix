@@ -435,6 +435,24 @@ record(
 await evalL(`if (b.learning.activeSession) b.learning.endSession(b.learning.activeSession.id, 'test-cleanup')`)
 
 await reset()
+const tailInvalid = await evalL(`
+  const started = b.learning.startSession({ mode: 'free', notebookId: null, quantity: 3, seed: 31 })
+  const session = started.session
+  b.learning.reveal(session.id)
+  b.learning.submitFeedback({ sessionId: session.id, submissionId: 'tail-first', result: 'know' })
+  const remaining = session.queue.slice(session.currentIndex).map((item) => item.wordId)
+  for (const wordId of remaining) b.library.softDeleteWord(wordId)
+  b.learning.refreshSession(session.id)
+  return { status: session.status, reason: session.endReason, results: Object.keys(session.results).length, invalid: session.autoSkippedWordIds.length, remaining: b.learning.sessionProgress(session.id).remaining }
+`)
+record(
+  'D3R：已答首词后尾部全部失效仍提前结束',
+  tailInvalid.status === 'ended' && tailInvalid.reason === 'remaining-invalid' && tailInvalid.results === 1 && tailInvalid.invalid >= 1 && tailInvalid.remaining === 0,
+  JSON.stringify(tailInvalid),
+)
+await evalL(`if (b.learning.activeSession) b.learning.endSession(b.learning.activeSession.id, 'test-cleanup')`)
+
+await reset()
 const partialInvalid = await evalL(`
   const started = b.learning.startSession({ mode: 'free', notebookId: null, quantity: 3, seed: 16 })
   const session = started.session

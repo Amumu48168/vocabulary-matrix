@@ -473,6 +473,10 @@ function bulkDownload(): void {
       results.push({ documentId, name: '未知文档', status: 'failure', reason: '文档不存在' })
       continue
     }
+    if (!payload.downloadable) {
+      results.push({ documentId, name: payload.name, status: 'failure', reason: payload.reason })
+      continue
+    }
     try {
       const blob = new Blob([payload.content], { type: payload.mime })
       const url = URL.createObjectURL(blob)
@@ -487,7 +491,7 @@ function bulkDownload(): void {
         documentId,
         name: payload.name,
         status: 'success',
-        reason: payload.simulated ? '模拟 PDF 下载占位（无真实二进制）' : '已触发文本下载',
+        reason: '已触发文本下载',
       })
     } catch {
       results.push({ documentId, name: payload.name, status: 'failure', reason: '浏览器多下载权限被拒绝或不可用' })

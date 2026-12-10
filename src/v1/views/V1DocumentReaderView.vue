@@ -127,6 +127,8 @@
                   v-if="segment.kind === 'empty'"
                   class="v1-read-seg"
                   :class="{ 'v1-search-hit': segment.search }"
+                  :data-start="segment.start"
+                  :data-end="segment.end"
                 >{{ segment.text }}</span>
                 <span
                   v-else
@@ -134,6 +136,8 @@
                   :class="[`candidate-${segment.status}`, { 'v1-search-hit': segment.search, 'is-selected': selectedOccurrenceId === segment.occurrenceId }]"
                   :data-candidate-id="segment.candidateId"
                   :data-occurrence-id="segment.occurrenceId"
+                  :data-start="segment.start"
+                  :data-end="segment.end"
                   @click="selectOccurrence(segment.candidateId, segment.occurrenceId)"
                 >{{ segment.text }}</span>
               </template>
@@ -209,6 +213,15 @@ interface ReadSegment {
   occurrenceId?: string
   status?: V1DocumentCandidate['status']
   search: boolean
+  start: number
+  end: number
+}
+
+interface PendingTextSelection {
+  pageIndex: number
+  startOffset: number
+  endOffset: number
+  text: string
 }
 
 const route = useRoute()
@@ -237,6 +250,7 @@ const caseSensitive = ref(false)
 const searchIndex = ref(0)
 const selectedOccurrenceId = ref('')
 const selectionText = ref('')
+const pendingSelection = ref<PendingTextSelection | null>(null)
 const noteDraft = ref('')
 const noteSimulateFailure = ref(false)
 const noteSaveError = ref(false)
@@ -320,6 +334,8 @@ function pageSegments(page: V1DocumentPage): ReadSegment[] {
     segments.push({
       key: `${page.index}-${start}-${end}-${activeCandidate?.candidate?.id ?? 'plain'}-${activeSearch ? 'search' : ''}`,
       text: page.text.slice(start, end),
+      start,
+      end,
       kind: activeCandidate?.candidate ? 'candidate' : 'empty',
       candidateId: activeCandidate?.candidate?.id,
       occurrenceId: activeCandidate?.occurrenceId,
@@ -341,12 +357,31 @@ function focusOccurrence(candidateId: string, occurrenceId: string): void {
   const occurrence = candidate?.occurrences.find((item) => item.id === occurrenceId)
   if (!occurrence) return
   selectedOccurrenceId.value = occurrenceId
-  jumpToPage(occurrence.pageIndex)
+  jumpToOffset(occurrence.pageIndex, occurrence.startOffset)
 }
 
 function scrollToPage(pageIndex: number): void {
   const element = readerScroll.value?.querySelector(`[data-page-index="${pageIndex}"]`)
   element?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function jumpToOffset(pageIndex: number, startOffset: number): void {
+  if (!doc.value) return
+  currentPage.value = Math.max(0, Math.min(doc.value.pages.length - 1, pageIndex))
+  pageInput.value = currentPage.value + 1
+  nextTick(() => {
+    const page = readerScroll.value?.querySelector(`[data-page-index="${currentPage.value}"]`) as HTMLElement | null
+    const segments = [...(page?.querySelectorAll<HTMLElement>('.v1-read-seg[data-start]') ?? [])]
+    const target =
+      segments.find((segment) => {
+        const start = Number(segment.dataset.start ?? 0)
+        const end = Number(segment.dataset.end ?? 0)
+        return startOffset >= start && startOffset < end
+      }) ?? segments.find((segment) => Number(segment.dataset.start ?? 0) >= startOffset)
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    else scrollToPage(currentPage.value)
+    if (!readonly.value) saveProgress()
+  })
 }
 
 function jumpToPage(pageIndex: number): void {
@@ -405,12 +440,12 @@ function stepSearch(direction: 1 | -1): void {
   if (!searchMatches.value.length) return
   searchIndex.value = (searchIndex.value + direction + searchMatches.value.length) % searchMatches.value.length
   const match = searchMatches.value[searchIndex.value]
-  jumpToPage(match.pageIndex)
+  jumpToOffset(match.pageIndex, match.start)
 }
 
 watch(searchQuery, () => {
   searchIndex.value = 0
-  if (searchMatches.value.length) jumpToPage(searchMatches.value[0].pageIndex)
+  if (searchMatches.value.length) jumpToOffset(searchMatches.value[0].pageIndex, searchMatches.value[0].start)
 })
 watch([wholeWord, caseSensitive], () => {
   searchIndex.value = 0
@@ -486,26 +521,61 @@ async function renameBookmark(bookmarkId: string): Promise<void> {
   if (answer) store.updateBookmark(doc.value.id, bookmarkId, answer.value)
 }
 
-function onSelectionChange(): void {
+function selectedTextRange(): PendingTextSelection | null {
+  if (!doc.value) return null
   const selection = window.getSelection()
-  const text = selection?.toString().trim() ?? ''
-  selectionText.value = text.length <= 120 ? text : ''
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return null
+  const range = selection.getRangeAt(0)
+  const startRoot = (range.startContainer.nodeType === Node.TEXT_NODE
+    ? range.startContainer.parentElement
+    : (range.startContainer as HTMLElement))?.closest('.v1-read-text') as HTMLElement | null
+  const endRoot = (range.endContainer.nodeType === Node.TEXT_NODE
+    ? range.endContainer.parentElement
+    : (range.endContainer as HTMLElement))?.closest('.v1-read-text') as HTMLElement | null
+  if (!startRoot || startRoot !== endRoot) return null
+  const pageIndex = Number(startRoot.dataset.pageIndex ?? -1)
+  const page = doc.value.pages.find((item) => item.index === pageIndex)
+  if (!page || !page.text || page.parseStatus !== 'success') return null
+  const preRange = document.createRange()
+  preRange.selectNodeContents(startRoot)
+  preRange.setEnd(range.startContainer, range.startOffset)
+  const startOffset = preRange.toString().length
+  const endOffset = startOffset + range.toString().length
+  if (startOffset < 0 || endOffset <= startOffset || endOffset > page.text.length) return null
+  if (page.text.slice(startOffset, endOffset) !== range.toString()) return null
+  return { pageIndex, startOffset, endOffset, text: range.toString() }
+}
+
+function onSelectionChange(): void {
+  pendingSelection.value = selectedTextRange()
+  const text = pendingSelection.value?.text ?? ''
+  selectionText.value = text ? (text.length <= 160 ? text : `${text.slice(0, 160)}…`) : ''
 }
 
 function addManual(): void {
-  if (!doc.value || readonly.value || !selectionText.value) return
-  const pageElement = window.getSelection()?.anchorNode?.parentElement?.closest('[data-page-index]') as HTMLElement | null
-  const pageIndex = Number(pageElement?.dataset.pageIndex ?? currentPage.value)
-  const page = doc.value.pages.find((item) => item.index === pageIndex)
-  const start = page?.text ? page.text.indexOf(selectionText.value) : 0
-  const candidate = store.addManualCandidate(doc.value.id, selectionText.value, pageIndex, Math.max(0, start), Math.max(0, start) + selectionText.value.length)
+  if (!doc.value || readonly.value || !pendingSelection.value) return
+  const pending = pendingSelection.value
+  const candidate = store.addManualCandidate(
+    doc.value.id,
+    pending.text,
+    pending.pageIndex,
+    pending.startOffset,
+    pending.endOffset,
+    { strictPosition: true },
+  )
   if (!candidate) {
-    ElMessage.warning('无法识别选中文本位置')
+    ElMessage.warning('选区无效或跨页，未写入候选')
     return
   }
+  selectedOccurrenceId.value =
+    candidate.occurrences.find(
+      (occurrence) =>
+        occurrence.pageIndex === pending.pageIndex && occurrence.startOffset === pending.startOffset,
+    )?.id ?? selectedOccurrenceId.value
   selectionText.value = ''
+  pendingSelection.value = null
   window.getSelection()?.removeAllRanges()
-  ElMessage.success('已加入手选候选')
+  ElMessage.success(candidate.status === 'linked' ? '已直接关联到已有词汇并写入来源' : '已加入手选候选')
 }
 
 function scheduleNoteSave(): void {
@@ -572,6 +642,8 @@ onMounted(() => {
   noteDraft.value = currentDoc.note
   noteStatus.value = doc.value.noteStatus === 'failed' ? 'failed' : doc.value.noteStatus
   const queryPage = Number(route.query.page ?? -1)
+  const queryOffset = Number(route.query.offset ?? -1)
+  const queryOccurrence = typeof route.query.occurrence === 'string' ? route.query.occurrence : ''
   const queryCandidate = typeof route.query.candidate === 'string' ? route.query.candidate : ''
   if (queryPage >= 0) {
     currentPage.value = Math.max(0, Math.min(doc.value.pages.length - 1, queryPage))
@@ -579,16 +651,29 @@ onMounted(() => {
     currentPage.value = Math.max(0, Math.min(doc.value.pages.length - 1, doc.value.readingPosition.pageIndex))
   }
   pageInput.value = currentPage.value + 1
+  let sourceOffset = -1
   if (queryCandidate) {
     const candidate = store.getCandidate(queryCandidate)
-    const occurrence = candidate?.occurrences[0]
+    const occurrence =
+      candidate?.occurrences.find((item) => item.id === queryOccurrence) ??
+      candidate?.occurrences.find(
+        (item) => item.pageIndex === queryPage && queryOffset >= 0 && item.startOffset === queryOffset,
+      ) ??
+      candidate?.occurrences.find((item) => item.pageIndex === currentPage.value) ??
+      candidate?.occurrences[0]
     if (occurrence) {
       selectedOccurrenceId.value = occurrence.id
       currentPage.value = occurrence.pageIndex
+      sourceOffset = occurrence.startOffset
     }
   }
+  if (sourceOffset < 0 && queryOffset >= 0) sourceOffset = queryOffset
   nextTick(() => {
-    scrollToPage(currentPage.value)
+    if (sourceOffset >= 0) {
+      jumpToOffset(currentPage.value, sourceOffset)
+    } else {
+      scrollToPage(currentPage.value)
+    }
     if (!sourceMode.value && !readonly.value && readerScroll.value && currentDoc.readingPosition.scrollTop) {
       readerScroll.value.scrollTop = currentDoc.readingPosition.scrollTop
       requestAnimationFrame(() => onScroll())

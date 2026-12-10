@@ -102,6 +102,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useV1DocumentStore } from '@/v1/stores/documents'
 import { bytesToBase64, detectAndDecodeText } from '@/v1/documents/encoding'
+import { hashBytes, hashText } from '@/v1/documents/identity'
 import { formatBytes } from '@/v1/documents/format'
 import type {
   V1ImportInput,
@@ -180,15 +181,21 @@ async function onFiles(event: Event): Promise<void> {
       break
     }
     const lower = file.name.toLowerCase()
-    const kind = lower.endsWith('.pdf') ? 'pdf' : 'txt'
+    const kind = lower.endsWith('.pdf') ? 'pdf' : lower.endsWith('.txt') ? 'txt' : null
+    if (!kind) {
+      error.value = `不支持的文件类型：${file.name}（仅 PDF/TXT）`
+      continue
+    }
     let text: string | null = null
     let bytesBase64: string | null = null
     let textEncoding: string | null = null
     let encodingNote: string | null = null
     let encodingSimulated = false
-    if (kind === 'txt') {
-      try {
-        const buffer = await file.arrayBuffer()
+    let identity: string | null = null
+    try {
+      const buffer = await file.arrayBuffer()
+      identity = await hashBytes(buffer)
+      if (kind === 'txt') {
         const decoded = detectAndDecodeText(buffer, file.name)
         text = decoded.text
         textEncoding = decoded.encoding
@@ -196,9 +203,9 @@ async function onFiles(event: Event): Promise<void> {
         encodingSimulated = decoded.simulated
         // 原型只保留可放入隔离存储的小型原始字节；更大文件明确不能手动重解码。
         if (buffer.byteLength <= 700_000) bytesBase64 = bytesToBase64(buffer)
-      } catch {
-        text = ''
       }
+    } catch {
+      text = kind === 'txt' ? '' : null
     }
     const scenario =
       lower.includes('scanned') ? 'scanned' : lower.includes('partial') ? 'partial' : 'normal'
@@ -216,21 +223,25 @@ async function onFiles(event: Event): Promise<void> {
       encodingNote,
       encodingSimulated,
       bytesBase64,
+      contentIdentity: identity,
     })
   }
   ;(event.target as HTMLInputElement).value = ''
 }
 
-function addPaste(): void {
+async function addPaste(): Promise<void> {
   if (!canAddPaste.value) return
+  const text = pasteText.value
+  const identity = await hashText(text)
   pushInput({
     name: pasteName.value.trim().endsWith('.txt') ? pasteName.value.trim() : `${pasteName.value.trim()}.txt`,
     kind: 'paste',
-    sizeBytes: new Blob([pasteText.value]).size,
-    text: pasteText.value,
+    sizeBytes: new Blob([text]).size,
+    text,
     folderId: targetFolderId.value || null,
     textEncoding: 'UTF-8',
     encodingNote: '网页粘贴文本按 UTF-8 保存',
+    contentIdentity: identity,
   })
   pasteText.value = ''
   pasteName.value = ''

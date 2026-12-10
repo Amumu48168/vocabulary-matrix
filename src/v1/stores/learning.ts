@@ -455,12 +455,13 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
   }
 
   function finishAfterQueue(session: V1LearningSession): void {
-    const hasFeedback = Object.keys(session.results).length > 0
     const hasInvalid = session.autoSkippedWordIds.length > 0
     const hasStillSkipped = session.stillSkippedWordIds.length > 0
-    // P-02：只有“没有产生任何有效反馈且队列剩余全部失效”才是提前结束；
-    // 有反馈或正常走完的中途失效属于完成，并保留失效名单。
-    if (hasInvalid && !hasFeedback) {
+    const lastItem = session.queue[session.queue.length - 1]
+    // P-02 按实际结束原因：末词仍位于失效名单说明队列尾部全部失效，
+    // 即使前面已有反馈也应提前结束；失效发生在中间、末词正常反馈/跳过则正常完成。
+    const tailRemainingInvalid = Boolean(lastItem && session.autoSkippedWordIds.includes(lastItem.wordId))
+    if (tailRemainingInvalid) {
       finishSession(session, 'remaining-invalid', 'ended')
       return
     }

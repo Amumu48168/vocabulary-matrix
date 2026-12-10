@@ -128,6 +128,15 @@ export interface V1WordSource {
   pageIndex?: number
   startOffset?: number
   documentDeleted?: boolean
+  occurrences?: Array<{
+    occurrenceId: string
+    pageIndex: number
+    pageLabel: string
+    startOffset: number
+    endOffset: number
+    sentence: string
+    excerpt: string
+  }>
 }
 
 export interface V1NotebookLink {

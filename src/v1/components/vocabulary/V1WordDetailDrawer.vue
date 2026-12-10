@@ -563,10 +563,21 @@ async function permanentDeleteChildItem(item: V1ChildItem): Promise<void> {
   emit('changed')
 }
 
-function sourceRoute(source: { documentId?: string; candidateId?: string; pageIndex?: number }): string {
+function sourceRoute(source: {
+  documentId?: string
+  candidateId?: string
+  pageIndex?: number
+  startOffset?: number
+  occurrences?: Array<{ occurrenceId: string; pageIndex: number; startOffset: number }>
+}): string {
   const query = new URLSearchParams({ source: '1' })
   if (source.candidateId) query.set('candidate', source.candidateId)
   if (source.pageIndex !== undefined) query.set('page', String(source.pageIndex))
+  if (source.startOffset !== undefined) query.set('offset', String(source.startOffset))
+  const first = source.occurrences?.find(
+    (occurrence) => occurrence.pageIndex === source.pageIndex && occurrence.startOffset === source.startOffset,
+  ) ?? source.occurrences?.[0]
+  if (first) query.set('occurrence', first.occurrenceId)
   return `/v1/documents/${source.documentId}/reader?${query.toString()}`
 }
 

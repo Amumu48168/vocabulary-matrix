@@ -14,6 +14,7 @@ import {
 } from '@/v1/documents/fixtures'
 import { extractCandidateHits, manualCandidateHit } from '@/v1/documents/extraction'
 import { base64ToBuffer, decodeWithEncoding } from '@/v1/documents/encoding'
+import { makeUniqueId } from '@/v1/utils/id'
 import type {
   V1CandidateOccurrence,
   V1CandidateStatus,
@@ -34,7 +35,7 @@ import type {
 } from '@/v1/documents/types'
 
 const STORAGE_KEY = 'vm-v1-documents-v1'
-const STORAGE_VERSION = 1
+const STORAGE_VERSION = 2
 const DEVICE_PREFS_KEY = 'vm-v1-reader-device-v1'
 const QUOTA_BYTES = 1024 * 1024 * 1024
 const MAX_BATCH_FILES = 10
@@ -98,9 +99,15 @@ function simpleHash(value: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
-function contentIdentity(input: V1ImportInput | { name: string; originalName: string; sizeBytes: number; text?: string | null }): string {
-  const name = 'originalName' in input ? input.originalName : input.name
-  return simpleHash(`${name.toLowerCase()}|${input.sizeBytes}|${input.text ?? ''}`)
+function contentIdentity(input: V1ImportInput | { name: string; originalName: string; sizeBytes: number; text?: string | null; contentIdentity?: string | null; kind?: string }): string {
+  if (input.contentIdentity) return input.contentIdentity
+  const kind = 'kind' in input ? input.kind : undefined
+  // TXT/粘贴按实际文本内容去重；PDF 无真实二进制时使用显式夹具身份（不把文件名当内容）。
+  if (kind === 'pdf') {
+    const name = 'originalName' in input ? input.originalName : input.name
+    return `fixture-pdf:${simpleHash(`${name}|${input.sizeBytes}`)}`
+  }
+  return `text-content:${simpleHash(input.text ?? '')}:${(input.text ?? '').length}`
 }
 
 function isoDaysAgo(days: number): string {
@@ -108,11 +115,11 @@ function isoDaysAgo(days: number): string {
 }
 
 function taskId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+  return makeUniqueId(prefix)
 }
 
 function id(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+  return makeUniqueId(prefix)
 }
 
 const IMPORTED_PDF_PAGES = [
@@ -137,8 +144,8 @@ function importedPages(input: V1ImportInput): V1DocumentPage[] {
       }
     })
   }
-  const text = input.text?.trim() ?? ''
-  if (!text) return []
+  const text = input.text ?? ''
+  if (!text.trim()) return []
   return [
     {
       index: 0,
@@ -360,6 +367,8 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
           documentId: seed.id,
           term: hit.term,
           lemma: hit.lemma,
+          originalTerm: hit.term,
+          originalLemma: hit.lemma,
           partOfSpeech: hit.partOfSpeech,
           definition: hit.definition,
           definitionSource: hit.definitionSource,
@@ -617,7 +626,8 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   function refreshReviewStatus(doc: V1Document): void {
     const counts = candidateCounts(doc.id)
     if (!counts.total) {
-      doc.reviewStatus = 'completed'
+      // 未成功提取时保持未开始；只有提取成功且 0 候选才是完成 0/0。
+      doc.reviewStatus = doc.extractStatus === 'success' ? 'completed' : 'not-started'
       return
     }
     doc.reviewStatus = counts.completed === counts.total ? 'completed' : 'reviewing'
@@ -627,14 +637,26 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     return doc.pages.filter((page) => page.parseStatus === 'success' && Boolean(page.text))
   }
 
+  function candidateMatchesHit(candidate: V1DocumentCandidate, hit: ReturnType<typeof extractCandidateHits>[number]): boolean {
+    const keys = [
+      candidate.term,
+      candidate.lemma,
+      candidate.originalTerm ?? candidate.term,
+      candidate.originalLemma ?? candidate.lemma,
+    ].map((value) => value.toLowerCase())
+    if (keys.includes(hit.term.toLowerCase()) || keys.includes(hit.lemma.toLowerCase())) return true
+    return hit.occurrences.some((occurrence) =>
+      candidate.occurrences.some(
+        (existing) => existing.pageIndex === occurrence.pageIndex && existing.startOffset === occurrence.startOffset,
+      ),
+    )
+  }
+
   function mergeExtractedCandidates(doc: V1Document, hits: ReturnType<typeof extractCandidateHits>): number {
     let added = 0
     for (const hit of hits) {
       const existing = candidates.value.find(
-        (candidate) =>
-          candidate.documentId === doc.id &&
-          (candidate.lemma.toLowerCase() === hit.lemma.toLowerCase() ||
-            candidate.term.toLowerCase() === hit.term.toLowerCase()),
+        (candidate) => candidate.documentId === doc.id && candidateMatchesHit(candidate, hit),
       )
       if (existing) {
         for (const occurrence of hit.occurrences) {
@@ -651,6 +673,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
           existing.selectedOccurrenceId = existing.occurrences[0]?.id ?? ''
         }
         existing.updatedAt = now()
+        updateCandidateSourceSnapshot(existing, doc)
         continue
       }
       const candidate: V1DocumentCandidate = {
@@ -658,6 +681,8 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
         documentId: doc.id,
         term: hit.term,
         lemma: hit.lemma,
+        originalTerm: hit.term,
+        originalLemma: hit.lemma,
         partOfSpeech: hit.partOfSpeech,
         definition: hit.definition,
         definitionSource: hit.definitionSource,
@@ -827,34 +852,54 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
         items.push({ documentId: '', name, status: 'failure', reason: item.reason ?? '校验失败' })
         continue
       }
+      if (item.status === 'quota' && action !== 'skip') {
+        items.push({ documentId: '', name, status: 'failure', reason: '模拟账户配额不足' })
+        continue
+      }
       if (action === 'skip') {
-        items.push({ documentId: item.existingDocumentId ?? '', name, status: 'skipped', reason: '按选择跳过' })
+        items.push({ documentId: item.existingDocumentId ?? item.existingTrashId ?? '', name, status: 'skipped', reason: '按选择跳过' })
         continue
       }
-      if (
-        (item.status === 'duplicate-content' || item.status === 'duplicate-trash') &&
-        action === 'open-existing'
-      ) {
-        const targetId = item.existingDocumentId ?? item.existingTrashId ?? ''
-        items.push({ documentId: targetId, name, status: 'skipped', reason: '打开已有文档' })
-        continue
-      }
-      if (item.status === 'duplicate-trash' && action === 'restore-trash') {
-        const doc = getDocument(item.existingTrashId ?? '', true)
-        if (!doc) {
-          items.push({ documentId: '', name, status: 'failure', reason: '回收站文档已不存在' })
+      if (targetFolderId) {
+        const target = getFolder(targetFolderId)
+        if (!target || target.deletedAt) {
+          items.push({ documentId: '', name, status: 'failure', reason: '实际目标文件夹已失效' })
           continue
         }
-        restoreDocument(doc.id)
-        items.push({ documentId: doc.id, name, status: 'success', reason: '已恢复回收站文档' })
+      }
+      const actualIdentity = contentIdentity(item.input)
+      const currentActive = activeDocuments.value.find((doc) => doc.contentIdentity === actualIdentity)
+      const currentTrash = trashedDocuments.value.find((doc) => doc.contentIdentity === actualIdentity)
+      if (action === 'open-existing') {
+        const targetId = currentActive?.id ?? item.existingDocumentId ?? ''
+        const target = targetId ? getDocument(targetId) : undefined
+        if (!target) {
+          items.push({ documentId: '', name, status: 'failure', reason: '要打开的已有文档已不存在' })
+          continue
+        }
+        items.push({ documentId: target.id, name, status: 'skipped', reason: '打开已有文档' })
+        continue
+      }
+      if (action === 'restore-trash') {
+        const target = currentTrash ?? (item.existingTrashId ? getDocument(item.existingTrashId, true) : undefined)
+        if (!target || !target.deletedAt) {
+          items.push({ documentId: '', name, status: 'failure', reason: '回收站对应文档已不存在' })
+          continue
+        }
+        restoreDocument(target.id)
+        items.push({ documentId: target.id, name, status: 'success', reason: '已恢复回收站文档' })
+        continue
+      }
+      if (action !== 'independent' && currentActive) {
+        items.push({ documentId: currentActive.id, name, status: 'skipped', reason: '重新校验发现已有相同内容' })
+        continue
+      }
+      if (action !== 'independent' && currentTrash) {
+        items.push({ documentId: currentTrash.id, name, status: 'failure', reason: '回收站已有相同内容，请选择恢复或独立导入' })
         continue
       }
       if (item.status === 'duplicate-content' && action !== 'independent') {
-        items.push({ documentId: item.existingDocumentId ?? '', name, status: 'skipped', reason: '保留已有文档' })
-        continue
-      }
-      if (item.status === 'quota') {
-        items.push({ documentId: '', name, status: 'failure', reason: '模拟账户配额不足' })
+        items.push({ documentId: currentActive?.id ?? item.existingDocumentId ?? '', name, status: 'skipped', reason: '保留已有文档' })
         continue
       }
       const size = item.input.kind === 'paste' ? new Blob([item.input.text ?? '']).size : item.input.sizeBytes
@@ -865,7 +910,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       const doc = createDocumentFromInput(
         item.input,
         targetFolderId,
-        item.contentIdentity ?? contentIdentity(item.input),
+        actualIdentity,
       )
       createdDocumentIds.push(doc.id)
       items.push({ documentId: doc.id, name, status: 'success', reason: '已创建，等待模拟解析' })
@@ -1178,14 +1223,58 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     return {
       id: `v1-source-${doc.id}-${candidate.id}`,
       title: doc.displayName,
-      location: occurrence ? `${occurrence.pageLabel} · 句 ${occurrence.sentence.slice(0, 18)}` : '原文位置',
+      location: occurrence
+        ? `${occurrence.pageLabel} · ${candidate.occurrences.length} 处 · ${occurrence.sentence.slice(0, 18)}`
+        : '原文位置',
       excerpt: occurrence?.sentence ?? candidate.term,
       documentId: doc.id,
       candidateId: candidate.id,
       pageIndex: occurrence?.pageIndex ?? 0,
       startOffset: occurrence?.startOffset ?? 0,
       documentDeleted: Boolean(doc.deletedAt),
+      occurrences: candidate.occurrences.map((item) => ({
+        occurrenceId: item.id,
+        pageIndex: item.pageIndex,
+        pageLabel: item.pageLabel,
+        startOffset: item.startOffset,
+        endOffset: item.endOffset,
+        sentence: item.sentence,
+        excerpt: item.excerpt,
+      })),
     }
+  }
+
+  function candidateFingerprint(candidate: V1DocumentCandidate): string {
+    return JSON.stringify({
+      term: candidate.term,
+      lemma: candidate.lemma,
+      partOfSpeech: candidate.partOfSpeech,
+      definition: candidate.definition,
+      status: candidate.status,
+      wordId: candidate.wordId,
+      corrected: candidate.corrected,
+      occurrences: candidate.occurrences.map((item) => [
+        item.id,
+        item.pageIndex,
+        item.startOffset,
+        item.endOffset,
+      ]),
+    })
+  }
+
+  function wordFingerprint(word: V1Word): string {
+    return JSON.stringify({
+      term: word.term,
+      partOfSpeech: word.partOfSpeech,
+      definitions: word.definitions,
+      phrases: word.phrases,
+      examples: word.examples,
+      notes: word.notes,
+      pronunciations: word.pronunciations,
+      sources: word.sources,
+      notebookLinks: word.notebookLinks,
+      deletedAt: word.deletedAt,
+    })
   }
 
   function updateCandidate(
@@ -1197,8 +1286,16 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     const doc = getDocument(candidate.documentId)
     if (!doc) return { result: 'invalid', reason: '关联文档已删除，只读候选不可修改' }
     if (input.term !== undefined && !input.term.trim()) return { result: 'invalid', reason: '词元不能为空' }
-    if (input.term !== undefined) candidate.term = input.term.trim()
-    if (input.lemma !== undefined) candidate.lemma = input.lemma.trim() || candidate.term
+    const oldTerm = candidate.term
+    if (input.term !== undefined) {
+      candidate.term = input.term.trim()
+      if (input.lemma === undefined) candidate.lemma = candidate.term
+    }
+    if (input.lemma !== undefined) {
+      const lemma = input.lemma.trim()
+      candidate.lemma = lemma || candidate.term
+    }
+    if (candidate.term !== oldTerm && candidate.lemma === oldTerm) candidate.lemma = candidate.term
     if (input.partOfSpeech !== undefined) candidate.partOfSpeech = input.partOfSpeech.trim() || '—'
     if (input.definition !== undefined) candidate.definition = input.definition.trim()
     candidate.corrected = true
@@ -1222,12 +1319,20 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     const entry = V1_LEXICON[key]
     if (entry) {
       candidate.partOfSpeech = entry.partOfSpeech
-      candidate.definition = entry.definition
-      candidate.definitionSource = '模拟词典 · 重新查询'
+      if (!candidate.corrected || !candidate.definition.trim()) {
+        candidate.definition = entry.definition
+        candidate.definitionSource = '模拟词典 · 重新查询'
+      } else {
+        candidate.definitionSource = '模拟词典 · 保留人工释义'
+      }
       candidate.lookupState = 'success'
     } else if (phrase) {
-      candidate.definition = phrase
-      candidate.definitionSource = '模拟短语词典 · 重新查询'
+      if (!candidate.corrected || !candidate.definition.trim()) {
+        candidate.definition = phrase
+        candidate.definitionSource = '模拟短语词典 · 重新查询'
+      } else {
+        candidate.definitionSource = '模拟短语词典 · 保留人工释义'
+      }
       candidate.lookupState = 'success'
     } else {
       candidate.lookupState = 'unknown'
@@ -1238,22 +1343,46 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     return candidate.lookupState
   }
 
+  function updateCandidateSourceSnapshot(candidate: V1DocumentCandidate, doc: V1Document): void {
+    if (!candidate.wordId) return
+    const word = library.getWord(candidate.wordId)
+    if (!word || word.deletedAt) return
+    const sourceId = `v1-source-${doc.id}-${candidate.id}`
+    if (!word.sources.some((source) => source.id === sourceId)) return
+    const source = sourceForCandidate(doc, candidate)
+    library.updateSourceSnapshot(word.id, sourceId, {
+      location: source.location,
+      excerpt: source.excerpt,
+      occurrences: source.occurrences ?? [],
+    })
+  }
+
   function addManualCandidate(
     documentId: string,
     text: string,
     pageIndex = 0,
     startOffset = 0,
     endOffset = 0,
+    options: { strictPosition?: boolean } = {},
   ): V1DocumentCandidate | null {
     const doc = getDocument(documentId)
-    const normalized = text.trim()
-    if (!doc || !normalized) return null
+    if (!doc) return null
+    const normalized = options.strictPosition ? text : text.trim()
+    if (!normalized) return null
+    const page = doc.pages.find((item) => item.index === pageIndex)
+    if (options.strictPosition) {
+      if (!page || !page.text || page.parseStatus !== 'success') return null
+      if (startOffset < 0 || endOffset <= startOffset || endOffset > page.text.length) return null
+      if (page.text.slice(startOffset, endOffset) !== normalized) return null
+    }
     const hit = manualCandidateHit(doc.pages, normalized, pageIndex, startOffset, endOffset || startOffset + normalized.length)
     const existing = candidates.value.find(
       (candidate) =>
         candidate.documentId === documentId &&
-        candidate.lemma.toLowerCase() === hit.lemma.toLowerCase() &&
-        candidate.term.toLowerCase() === hit.term.toLowerCase(),
+        (candidate.lemma.toLowerCase() === hit.lemma.toLowerCase() ||
+          candidate.term.toLowerCase() === hit.term.toLowerCase() ||
+          (candidate.originalLemma ?? candidate.lemma).toLowerCase() === hit.lemma.toLowerCase() ||
+          (candidate.originalTerm ?? candidate.term).toLowerCase() === hit.term.toLowerCase()),
     )
     if (existing) {
       for (const occurrence of hit.occurrences) {
@@ -1265,20 +1394,28 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
           existing.occurrences.push(occurrence)
         }
       }
+      existing.occurrences.sort((a, b) => a.pageIndex - b.pageIndex || a.startOffset - b.startOffset)
       existing.manuallyAdded = true
-      if (existing.status === 'ignored') {
+      existing.updatedAt = now()
+      const activeExisting = library.findActiveByTerm(existing.lemma) ?? library.findActiveByTerm(existing.term)
+      if (activeExisting && !['included', 'linked'].includes(existing.status)) {
+        linkCandidateToExisting(existing.id, activeExisting.id, {})
+      } else if (activeExisting && existing.wordId === activeExisting.id) {
+        updateCandidateSourceSnapshot(existing, doc)
+      } else if (existing.status === 'ignored') {
         existing.status = 'pending'
-        existing.updatedAt = now()
       }
       refreshReviewStatus(doc)
       persist()
-      return existing
+      return getCandidate(existing.id) ?? existing
     }
     const candidate: V1DocumentCandidate = {
       id: id(`v1-cand-${documentId}`),
       documentId,
       term: hit.term,
       lemma: hit.lemma,
+      originalTerm: hit.term,
+      originalLemma: hit.lemma,
       partOfSpeech: hit.partOfSpeech,
       definition: hit.definition,
       definitionSource: hit.definitionSource,
@@ -1295,14 +1432,20 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     }
     candidates.value.push(candidate)
     doc.candidateIds.push(candidate.id)
+    const activeWord = library.findActiveByTerm(candidate.lemma) ?? library.findActiveByTerm(candidate.term)
+    if (activeWord) {
+      linkCandidateToExisting(candidate.id, activeWord.id, {})
+    }
     refreshReviewStatus(doc)
     persist()
-    return candidate
+    return getCandidate(candidate.id) ?? candidate
   }
 
   function setCandidateStatus(candidateId: string, status: 'pending' | 'ignored'): boolean {
     const candidate = getCandidate(candidateId)
     if (!candidate || !getDocument(candidate.documentId)) return false
+    if (!['pending', 'ignored', 'link-pending'].includes(candidate.status)) return false
+    if (status === 'pending' && candidate.status !== 'ignored' && candidate.status !== 'link-pending') return false
     candidate.status = status
     candidate.linkError = null
     candidate.updatedAt = now()
@@ -1312,14 +1455,117 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     return true
   }
 
+  function batchIgnoreCandidates(
+    candidateIds: string[],
+  ): Array<{ candidateId: string; status: 'success' | 'failed' | 'skipped'; reason: string }> {
+    const results = [...new Set(candidateIds)].map(
+      (candidateId): { candidateId: string; status: 'success' | 'failed' | 'skipped'; reason: string } => {
+        const candidate = getCandidate(candidateId)
+        if (!candidate) return { candidateId, status: 'failed', reason: '候选不存在' }
+        if (!getDocument(candidate.documentId)) return { candidateId, status: 'failed', reason: '关联文档已删除' }
+        if (candidate.status === 'included' || candidate.status === 'linked' || candidate.status === 'link-pending') {
+          return { candidateId, status: 'skipped', reason: '已入库/关联待处理，不改变审核历史' }
+        }
+        if (candidate.status === 'ignored') return { candidateId, status: 'skipped', reason: '已是忽略状态' }
+        candidate.status = 'ignored'
+        candidate.updatedAt = now()
+        const doc = getDocument(candidate.documentId, true)
+        if (doc) refreshReviewStatus(doc)
+        return { candidateId, status: 'success', reason: '已忽略' }
+      },
+    )
+    persist()
+    return results
+  }
+
+  function batchRestorePending(
+    candidateIds: string[],
+  ): Array<{ candidateId: string; status: 'success' | 'failed' | 'skipped'; reason: string }> {
+    const results = [...new Set(candidateIds)].map((candidateId) => {
+      const candidate = getCandidate(candidateId)
+      if (!candidate) return { candidateId, status: 'failed' as const, reason: '候选不存在' }
+      if (!getDocument(candidate.documentId)) return { candidateId, status: 'failed' as const, reason: '关联文档已删除' }
+      if (candidate.status !== 'ignored') return { candidateId, status: 'skipped' as const, reason: '不是已忽略候选' }
+      candidate.status = 'pending'
+      candidate.linkError = null
+      candidate.updatedAt = now()
+      const doc = getDocument(candidate.documentId, true)
+      if (doc) refreshReviewStatus(doc)
+      return { candidateId, status: 'success' as const, reason: '已恢复待审核' }
+    })
+    persist()
+    return results
+  }
+
+  function batchRetryLink(
+    candidateIds: string[],
+    options: { notebookIds?: string[]; confirmEmpty?: boolean } = {},
+  ): Array<{ candidateId: string; status: 'success' | 'failed' | 'skipped'; reason: string; wordId?: string; undoId?: string }> {
+    return [...new Set(candidateIds)].map((candidateId) => {
+      const candidate = getCandidate(candidateId)
+      if (!candidate) return { candidateId, status: 'failed' as const, reason: '候选不存在' }
+      if (candidate.status !== 'link-pending') {
+        return { candidateId, status: 'skipped' as const, reason: '不是关联待处理候选' }
+      }
+      if (candidate.wordId) {
+        const word = library.getWord(candidate.wordId)
+        if (word?.deletedAt) {
+          const restored = restoreTrashedAndLink(candidateId, options)
+          return {
+            candidateId,
+            status: restored.status === 'failed' ? 'failed' as const : 'success' as const,
+            reason: restored.reason,
+            wordId: restored.wordId,
+            undoId: restored.undoId,
+          }
+        }
+      }
+      const result = addCandidateToLibrary(candidateId, { ...options, allowNewIdentity: true })
+      return {
+        candidateId,
+        status: result.status === 'failed' || result.status === 'trashed' ? 'failed' as const : 'success' as const,
+        reason: result.reason,
+        wordId: result.wordId,
+        undoId: result.undoId,
+      }
+    })
+  }
+
+  function invalidNotebookIds(notebookIds: string[]): string[] {
+    return notebookIds.filter((notebookId) => {
+      const notebook = library.getNotebook(notebookId)
+      return !notebook || Boolean(notebook.deletedAt)
+    })
+  }
+
+  function markCandidateLinkPending(
+    candidate: V1DocumentCandidate,
+    doc: V1Document,
+    reason: string,
+    wordId: string | null = null,
+  ): void {
+    candidate.status = 'link-pending'
+    candidate.linkError = reason
+    candidate.wordId = wordId
+    candidate.updatedAt = now()
+    refreshReviewStatus(doc)
+    persist()
+  }
+
   function addCandidateToLibrary(
     candidateId: string,
-    options: { notebookIds?: string[]; confirmEmpty?: boolean; allowNewIdentity?: boolean } = {},
+    options: {
+      notebookIds?: string[]
+      confirmEmpty?: boolean
+      allowNewIdentity?: boolean
+      batchId?: string
+    } = {},
   ): {
     status: 'included' | 'linked' | 'trashed' | 'failed' | 'skipped'
     wordId?: string
     reason: string
     undoId?: string
+    batchId?: string
   } {
     const candidate = getCandidate(candidateId)
     if (!candidate) return { status: 'failed', reason: '候选不存在' }
@@ -1331,6 +1577,12 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
         return { status: candidate.status, wordId: candidate.wordId ?? undefined, reason: '已审核，操作幂等' }
       }
       if (existingWord?.deletedAt) return { status: 'trashed', wordId: existingWord.id, reason: '词汇已在回收站' }
+    }
+    const notebookIds = [...new Set(options.notebookIds ?? [])]
+    const invalidTargets = invalidNotebookIds(notebookIds)
+    if (invalidTargets.length) {
+      markCandidateLinkPending(candidate, doc, '笔记本已失效，未写入来源', candidate.wordId)
+      return { status: 'failed', reason: '笔记本已失效，候选保留关联待处理' }
     }
     const active = library.findActiveByTerm(candidate.lemma) ?? library.findActiveByTerm(candidate.term)
     const trashed = active ? undefined : library.findTrashedByTerm(candidate.lemma) ?? library.findTrashedByTerm(candidate.term)
@@ -1346,65 +1598,93 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       return { status: 'trashed', wordId: trashed.id, reason: '词汇在回收站，优先恢复' }
     }
     const source = sourceForCandidate(doc, candidate)
+    const batchId = options.batchId ?? id('v1-doc-undo-batch')
     if (active) {
       const sourceResult = library.addSource(active.id, source)
-      const addedNotebookIds: string[] = []
-      for (const notebookId of options.notebookIds ?? []) {
-        const existed = active.notebookLinks.some(
-          (link) => link.notebookId === notebookId && !link.removedAt,
-        )
-        if (!existed) addedNotebookIds.push(notebookId)
-        library.addWordToNotebook(active.id, notebookId)
+      if (sourceResult.result === 'missing') {
+        markCandidateLinkPending(candidate, doc, '词汇关联写入失败，可重试', active.id)
+        return { status: 'failed', reason: '词汇关联写入失败，候选保留关联待处理' }
+      }
+      const addedNotebookLinks: Array<{ wordId: string; notebookId: string }> = []
+      for (const notebookId of notebookIds) {
+        const existed = active.notebookLinks.some((link) => link.notebookId === notebookId && !link.removedAt)
+        if (existed) continue
+        const linkResult = library.addWordToNotebook(active.id, notebookId)
+        if (linkResult.result === 'added') addedNotebookLinks.push({ wordId: active.id, notebookId })
       }
       candidate.status = 'linked'
       candidate.wordId = active.id
       candidate.linkError = null
       candidate.updatedAt = now()
       refreshReviewStatus(doc)
-      const undo = recordUndo(doc.id, [candidate.id], [active.id], [], [source.id], addedNotebookIds)
+      const undo = recordUndo(
+        batchId,
+        doc.id,
+        [candidate.id],
+        [active.id],
+        [],
+        sourceResult.result === 'added' ? [{ wordId: active.id, sourceId: source.id }] : [],
+        addedNotebookLinks,
+      )
       persist()
       return {
         status: 'linked',
         wordId: active.id,
         reason: sourceResult.result === 'duplicate' ? '已关联到已有词汇（来源已存在）' : '已关联到已有词汇',
         undoId: undo.id,
+        batchId,
       }
     }
     const created = library.addWord({
       term: candidate.lemma || candidate.term,
       partOfSpeech: candidate.partOfSpeech,
       definitions: candidate.definition.trim() ? [candidate.definition] : [],
-      notebookId: (options.notebookIds ?? [])[0] ?? null,
+      notebookId: notebookIds[0] ?? null,
     })
     if (created.result === 'duplicate') {
+      const sourceResult = library.addSource(created.wordId, source)
+      if (sourceResult.result === 'missing') {
+        markCandidateLinkPending(candidate, doc, '词汇关联写入失败，可重试', created.wordId)
+        return { status: 'failed', reason: '词汇关联写入失败，候选保留关联待处理' }
+      }
       candidate.status = 'linked'
       candidate.wordId = created.wordId
       candidate.updatedAt = now()
       refreshReviewStatus(doc)
       persist()
-      return { status: 'linked', wordId: created.wordId, reason: '已关联到已有词汇' }
+      return { status: 'linked', wordId: created.wordId, reason: '已关联到已有词汇', batchId }
     }
-    library.addSource(created.wordId, source)
-    for (const notebookId of (options.notebookIds ?? []).slice(1)) library.addWordToNotebook(created.wordId, notebookId)
-    candidate.status = 'included'
+    const addedNotebookLinks: Array<{ wordId: string; notebookId: string }> = []
+    if (notebookIds[0]) addedNotebookLinks.push({ wordId: created.wordId, notebookId: notebookIds[0] })
+    for (const notebookId of notebookIds.slice(1)) {
+      const linkResult = library.addWordToNotebook(created.wordId, notebookId)
+      if (linkResult.result === 'added') addedNotebookLinks.push({ wordId: created.wordId, notebookId })
+    }
+    const sourceResult = library.addSource(created.wordId, source)
+    candidate.status = sourceResult.result === 'missing' ? 'link-pending' : 'included'
+    candidate.linkError = sourceResult.result === 'missing' ? '来源写入失败，可重试' : null
     candidate.wordId = created.wordId
-    candidate.linkError = null
     candidate.updatedAt = now()
     refreshReviewStatus(doc)
     const undo = recordUndo(
+      batchId,
       doc.id,
       [candidate.id],
       [created.wordId],
       [created.wordId],
-      [source.id],
-      options.notebookIds ?? [],
+      sourceResult.result === 'added' ? [{ wordId: created.wordId, sourceId: source.id }] : [],
+      addedNotebookLinks,
     )
     persist()
     return {
-      status: 'included',
+      status: candidate.status === 'included' ? 'included' : 'failed',
       wordId: created.wordId,
-      reason: '已入库；10 秒内可撤销本次新建',
+      reason:
+        candidate.status === 'included'
+          ? '已入库；10 秒内可撤销本次新建'
+          : '词汇已创建但来源写入失败，保留关联待处理',
       undoId: undo.id,
+      batchId,
     }
   }
 
@@ -1414,6 +1694,11 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   ): { status: 'included' | 'linked' | 'failed'; wordId?: string; reason: string; undoId?: string } {
     const candidate = getCandidate(candidateId)
     if (!candidate || !candidate.wordId) return { status: 'failed', reason: '没有可恢复的词汇' }
+    const doc = getDocument(candidate.documentId, true)
+    if (!doc || doc.deletedAt) return { status: 'failed', reason: '关联文档已删除，只读模式禁止恢复关联' }
+    if (!['link-pending', 'included', 'linked'].includes(candidate.status)) {
+      return { status: 'failed', reason: '候选状态不接受关联恢复' }
+    }
     const word = library.getWord(candidate.wordId)
     if (!word) return { status: 'failed', reason: '词汇身份已不存在' }
     if (word.deletedAt) {
@@ -1442,20 +1727,39 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     if (candidate.status === 'linked' && candidate.wordId === word.id) {
       return { status: 'linked', wordId: word.id, reason: '已关联，操作幂等' }
     }
+    const notebookIds = [...new Set(options.notebookIds ?? [])]
+    if (invalidNotebookIds(notebookIds).length) {
+      markCandidateLinkPending(candidate, doc, '笔记本已失效，未写入来源', word.id)
+      return { status: 'failed', reason: '笔记本已失效，候选保留关联待处理' }
+    }
     const source = sourceForCandidate(doc, candidate)
-    library.addSource(word.id, source)
-    const addedNotebookIds: string[] = []
-    for (const notebookId of options.notebookIds ?? []) {
+    const sourceResult = library.addSource(word.id, source)
+    if (sourceResult.result === 'missing') {
+      markCandidateLinkPending(candidate, doc, '目标词汇写入失败，可重试', word.id)
+      return { status: 'failed', reason: '目标词汇写入失败，候选保留关联待处理' }
+    }
+    const addedNotebookLinks: Array<{ wordId: string; notebookId: string }> = []
+    for (const notebookId of notebookIds) {
       const existed = word.notebookLinks.some((link) => link.notebookId === notebookId && !link.removedAt)
-      if (!existed) addedNotebookIds.push(notebookId)
-      library.addWordToNotebook(word.id, notebookId)
+      if (existed) continue
+      const linkResult = library.addWordToNotebook(word.id, notebookId)
+      if (linkResult.result === 'added') addedNotebookLinks.push({ wordId: word.id, notebookId })
     }
     candidate.status = 'linked'
     candidate.wordId = word.id
     candidate.linkError = null
     candidate.updatedAt = now()
     refreshReviewStatus(doc)
-    const undo = recordUndo(doc.id, [candidate.id], [word.id], [], [source.id], addedNotebookIds)
+    const batchId = id('v1-doc-undo-batch')
+    const undo = recordUndo(
+      batchId,
+      doc.id,
+      [candidate.id],
+      [word.id],
+      [],
+      sourceResult.result === 'added' ? [{ wordId: word.id, sourceId: source.id }] : [],
+      addedNotebookLinks,
+    )
     persist()
     return { status: 'linked', wordId: word.id, reason: '已关联到选择的已有词汇', undoId: undo.id }
   }
@@ -1464,34 +1768,111 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     candidateIds: string[],
     options: { notebookIds?: string[]; confirmEmpty?: boolean } = {},
   ): Array<{ candidateId: string; status: string; wordId?: string; reason: string; undoId?: string }> {
-    return candidateIds.map((candidateId) => {
-      const result = addCandidateToLibrary(candidateId, options)
+    const frozen = [...new Set(candidateIds)]
+    const batchId = id('v1-doc-undo-batch')
+    return frozen.map((candidateId) => {
+      const result = addCandidateToLibrary(candidateId, { ...options, batchId })
       return { candidateId, ...result }
     })
   }
 
   function recordUndo(
+    batchId: string,
     documentId: string,
     candidateIds: string[],
     wordIds: string[],
     createdWordIds: string[],
-    sourceIds: string[],
-    notebookIds: string[],
+    addedSources: Array<{ wordId: string; sourceId: string }>,
+    addedNotebookLinks: Array<{ wordId: string; notebookId: string }>,
   ): V1DocumentUndoRecord {
+    const candidateSnapshots: Record<string, string> = {}
+    for (const candidateId of candidateIds) {
+      const candidate = getCandidate(candidateId)
+      if (candidate) candidateSnapshots[candidateId] = candidateFingerprint(candidate)
+    }
+    const wordSnapshots: Record<string, string> = {}
+    for (const wordId of wordIds) {
+      const word = library.getWord(wordId)
+      if (word) wordSnapshots[wordId] = wordFingerprint(word)
+    }
     const record: V1DocumentUndoRecord = {
       id: id('v1-doc-undo'),
+      batchId,
       documentId,
       candidateIds,
       wordIds,
       createdWordIds,
-      sourceIds,
-      notebookLinkIds: notebookIds,
+      addedSources,
+      addedNotebookLinks,
+      candidateSnapshots,
+      wordSnapshots,
       createdAt: now(),
       expiresAt: new Date(nowMs() + UNDO_WINDOW_MS).toISOString(),
       used: false,
     }
     undoRecords.value = [record, ...undoRecords.value]
     return record
+  }
+
+  function undoConflictReasons(record: V1DocumentUndoRecord, wordSnapshots: Record<string, string>): string[] {
+    const conflicts: string[] = []
+    for (const candidateId of record.candidateIds) {
+      const candidate = getCandidate(candidateId)
+      if (!candidate) {
+        conflicts.push(`候选不存在：${candidateId}`)
+        continue
+      }
+      const doc = getDocument(candidate.documentId, true)
+      if (!doc || doc.deletedAt) conflicts.push(`候选文档已删除：${candidateId}`)
+      else if (candidateFingerprint(candidate) !== record.candidateSnapshots[candidateId]) {
+        conflicts.push(`候选已被编辑：${candidate.term}`)
+      }
+    }
+    for (const wordId of record.wordIds) {
+      const word = library.getWord(wordId)
+      if (!word) {
+        conflicts.push(`词汇已不存在：${wordId}`)
+        continue
+      }
+      const expected = wordSnapshots[wordId]
+      if (!expected || wordFingerprint(word) !== expected) {
+        conflicts.push(`词汇内容/来源/关系已变化：${word.term}`)
+      }
+      if (record.createdWordIds.includes(wordId)) {
+        const state = learning.stored.wordStates[wordId]
+        const hasLearning =
+          Boolean(state?.initialized) || learning.stored.events.some((event) => event.wordId === wordId)
+        if (hasLearning) conflicts.push(`词汇已有学习依赖：${word.term}`)
+      }
+    }
+    return conflicts
+  }
+
+  function applyUndoRecord(record: V1DocumentUndoRecord): void {
+    for (const added of record.addedNotebookLinks) {
+      if (!record.createdWordIds.includes(added.wordId)) {
+        library.removeWordFromNotebook(added.wordId, added.notebookId)
+      }
+    }
+    for (const added of record.addedSources) {
+      if (!record.createdWordIds.includes(added.wordId)) {
+        library.removeSource(added.wordId, added.sourceId)
+      }
+    }
+    for (const wordId of record.createdWordIds) {
+      library.undoCreatedWord(wordId)
+    }
+    for (const candidateId of record.candidateIds) {
+      const candidate = getCandidate(candidateId)
+      if (!candidate) continue
+      candidate.status = 'pending'
+      candidate.wordId = null
+      candidate.linkError = null
+      candidate.updatedAt = now()
+      const doc = getDocument(candidate.documentId, true)
+      if (doc) refreshReviewStatus(doc)
+    }
+    record.used = true
   }
 
   function undoAdd(
@@ -1505,53 +1886,17 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       persist()
       return { status: 'expired', reason: '已超过 10 秒撤销窗口' }
     }
-    const conflicts: string[] = []
-    for (const wordId of record.createdWordIds) {
-      const state = learning.stored.wordStates[wordId]
-      const hasLearning =
-        Boolean(state?.initialized) || learning.stored.events.some((event) => event.wordId === wordId)
-      const word = library.getWord(wordId)
-      // 本批新建词若已被学习/编辑或已不存在，不能静默删除。
-      if (hasLearning || !word) conflicts.push(wordId)
-    }
-    for (const candidateId of record.candidateIds) {
-      const candidate = getCandidate(candidateId)
-      if (!candidate || !['included', 'linked', 'link-pending'].includes(candidate.status)) conflicts.push(candidateId)
-    }
+    const conflicts = undoConflictReasons(record, record.wordSnapshots)
     if (conflicts.length) {
       record.used = true
       persist()
       return {
         status: 'conflict',
-        reason: '后续编辑/学习/新依赖已存在，请人工处理，不静默删除',
-        conflictCandidateIds: conflicts,
+        reason: `后续编辑/学习/新依赖已存在，请人工处理：${conflicts.join('；')}`,
+        conflictCandidateIds: record.candidateIds,
       }
     }
-    for (const wordId of record.wordIds) {
-      if (!record.createdWordIds.includes(wordId)) {
-        for (const sourceId of record.sourceIds) library.removeSource(wordId, sourceId)
-        for (const notebookId of record.notebookLinkIds) library.removeWordFromNotebook(wordId, notebookId)
-      }
-    }
-    for (const wordId of record.createdWordIds) {
-      const word = library.getWord(wordId)
-      if (!word) continue
-      if (record.notebookLinkIds.length) {
-        for (const notebookId of record.notebookLinkIds) library.removeWordFromNotebook(wordId, notebookId)
-      }
-      library.permanentDeleteWord(wordId)
-    }
-    for (const candidateId of record.candidateIds) {
-      const candidate = getCandidate(candidateId)
-      if (!candidate) continue
-      candidate.status = 'pending'
-      candidate.wordId = null
-      candidate.linkError = null
-      candidate.updatedAt = now()
-      const doc = getDocument(candidate.documentId, true)
-      if (doc) refreshReviewStatus(doc)
-    }
-    record.used = true
+    applyUndoRecord(record)
     persist()
     return { status: 'undone', reason: '已撤销本次操作；已有词、原来源和学习历史保留' }
   }
@@ -1828,7 +2173,14 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     }
     doc.deletedFromFolderId = doc.folderId
     doc.deletedAt = now()
-    doc.favorite = false
+    if (doc.parseStatus === 'parsing') {
+      doc.parseStatus = 'unparsed'
+      doc.parseFailureReason = '文档已删除，解析已取消'
+    }
+    if (doc.extractStatus === 'extracting') {
+      doc.extractStatus = 'cancelled'
+      doc.extractFailureReason = '文档已删除，提取已取消'
+    }
     library.markDocumentSources(documentId, true)
     persist()
     return { documentId, name: doc.displayName, status: 'success', reason: '已移入回收站' }
@@ -1853,6 +2205,9 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   function permanentDeleteDocument(documentId: string): V1DocumentOperationResult {
     const doc = getDocument(documentId, true)
     if (!doc) return { documentId, name: '未知文档', status: 'failure', reason: '文档不存在' }
+    if (!doc.deletedAt) {
+      return { documentId, name: doc.displayName, status: 'failure', reason: '仅回收站文档允许永久删除' }
+    }
     for (const task of tasks.value) {
       if (task.documentId === documentId) {
         if (task.status === 'running' || task.status === 'waiting') {
@@ -1878,16 +2233,25 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     persist()
   }
 
-  function prepareDownload(documentId: string): { name: string; mime: string; content: string; simulated: boolean } | null {
+  function prepareDownload(documentId: string): {
+    name: string
+    mime: string
+    content: string
+    simulated: boolean
+    downloadable: boolean
+    reason: string
+  } | null {
     const doc = getDocument(documentId, true)
     if (!doc) return null
     const originalName = doc.originalName
     if (doc.kind === 'pdf') {
       return {
         name: originalName,
-        mime: 'application/pdf',
-        content: `模拟 PDF 下载占位：本原型未保存真实 PDF 二进制。\n${doc.displayName}`,
+        mime: '',
+        content: '',
         simulated: true,
+        downloadable: false,
+        reason: 'PDF 原件下载未实装：原型未保存真实 PDF 二进制，不生成伪 PDF 文件',
       }
     }
     return {
@@ -1895,6 +2259,8 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       mime: 'text/plain;charset=utf-8',
       content: doc.sourceText ?? doc.pages.map((page) => page.text ?? '').join('\n\n'),
       simulated: false,
+      downloadable: true,
+      reason: '文本下载',
     }
   }
 
@@ -1905,8 +2271,8 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       return {
         documentId,
         name: payload.name,
-        status: 'success',
-        reason: payload.simulated ? '模拟 PDF 下载（无真实二进制）' : '文本下载',
+        status: payload.downloadable ? 'success' : 'failure',
+        reason: payload.reason,
       }
     })
   }
@@ -1949,22 +2315,69 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     return { result: 'renamed' }
   }
 
-  function undoBatch(documentId: string): { status: 'undone' | 'conflict' | 'expired' | 'missing'; undone: number; reason: string } {
-    const records = undoRecords.value.filter(
-      (record) => !record.used && record.documentId === documentId && nowMs() <= new Date(record.expiresAt).getTime(),
-    )
-    if (!records.length) return { status: 'missing', undone: 0, reason: '没有可撤销的 10 秒操作' }
-    let undone = 0
-    let conflict = false
-    for (const record of records) {
-      const result = undoAdd(record.id)
-      if (result.status === 'undone') undone += 1
-      else if (result.status === 'conflict') conflict = true
+  function undoBatch(batchId: string): {
+    status: 'undone' | 'conflict' | 'expired' | 'missing'
+    undone: number
+    reason: string
+    items: Array<{ candidateIds: string[]; status: 'undone' | 'conflict' | 'expired'; reason: string }>
+  } {
+    const records = undoRecords.value
+      .filter((record) => !record.used && record.batchId === batchId)
+      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+    if (!records.length) {
+      return { status: 'missing', undone: 0, reason: '没有可撤销的本次批次记录', items: [] }
     }
+    const expired = nowMs() > new Date(records[0].expiresAt).getTime()
+    if (expired) {
+      for (const record of records) record.used = true
+      persist()
+      return {
+        status: 'expired',
+        undone: 0,
+        reason: '已超过 10 秒撤销窗口',
+        items: records.map((record) => ({
+          candidateIds: record.candidateIds,
+          status: 'expired',
+          reason: '超过撤销窗口',
+        })),
+      }
+    }
+    // 同批次共享词汇以最后一条快照为准，避免前一条缺少后续新增来源而误冲突。
+    const finalWordSnapshots: Record<string, string> = {}
+    for (const record of records) {
+      for (const wordId of record.wordIds) {
+        finalWordSnapshots[wordId] = record.wordSnapshots[wordId] ?? finalWordSnapshots[wordId]
+      }
+    }
+    const items: Array<{ candidateIds: string[]; status: 'undone' | 'conflict'; reason: string }> = []
+    const valid: V1DocumentUndoRecord[] = []
+    for (const record of records) {
+      const conflicts = undoConflictReasons(record, finalWordSnapshots)
+      if (conflicts.length) {
+        items.push({
+          candidateIds: record.candidateIds,
+          status: 'conflict',
+          reason: conflicts.join('；'),
+        })
+        record.used = true
+      } else {
+        valid.push(record)
+      }
+    }
+    for (const record of valid) {
+      applyUndoRecord(record)
+      items.push({ candidateIds: record.candidateIds, status: 'undone', reason: '已撤销本次操作' })
+    }
+    persist()
+    const undone = items.filter((item) => item.status === 'undone').length
+    const conflicts = items.filter((item) => item.status === 'conflict').length
     return {
-      status: conflict ? 'conflict' : 'undone',
+      status: conflicts ? 'conflict' : 'undone',
       undone,
-      reason: conflict ? '部分操作已有后续依赖，保留人工处理' : `已撤销 ${undone} 项本次新建`,
+      reason: conflicts
+        ? `已撤销 ${undone} 项，${conflicts} 项有后续依赖已保留`
+        : `已撤销 ${undone} 项本次操作`,
+      items,
     }
   }
 
@@ -2042,6 +2455,9 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     restoreTrashedAndLink,
     linkCandidateToExisting,
     batchAddCandidates,
+    batchIgnoreCandidates,
+    batchRestorePending,
+    batchRetryLink,
     undoAdd,
     undoBatch,
     latestUndoFor,

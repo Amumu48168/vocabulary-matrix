@@ -89,6 +89,7 @@ await navigate('/v1/documents', 1000)
 const reset = await evaluate(`(() => {
   const b = window.__VM_V1_TEST__
   if (!b || !b.documents) return false
+  sessionStorage.removeItem('vm-v1-documents-view-v1')
   b.library.resetSeed()
   b.learning.resetAll()
   b.documents.resetSeed()
@@ -112,7 +113,10 @@ await clickText('导入文档')
 await sleep(250)
 await clickText('粘贴文本')
 await setInput('.v1-import-paste input', 'E2E导入文本')
-await setInput('.v1-import-paste textarea', 'The resilient team must mitigate risk and scrutinize the evidence. In context, transparency is beneficial and a coherent framework can integrate feedback.')
+await setInput(
+  '.v1-import-paste textarea',
+  'The resilient team must mitigate risk and scrutinize the evidence. A probesel marker appears here; later another probesel marker appears in context. Transparency is beneficial and a coherent framework can integrate feedback.',
+)
 await clickText('加入批次')
 await sleep(200)
 const planReady = await evaluate(`document.querySelector('.v1-import-row-status')?.innerText ?? ''`)
@@ -137,6 +141,12 @@ record(
   'D4：导入弹窗关闭且列表刷新',
   await evaluate(`(() => { const dialog = document.querySelector('.v1-import-dialog'); return !dialog || dialog.offsetParent === null || getComputedStyle(dialog).display === 'none' })()`),
 )
+const probeselWordId = await evaluate(`(() => {
+  const b = window.__VM_V1_TEST__
+  const existing = b.library.findActiveByTerm('probesel')
+  if (existing) return existing.id
+  return b.library.addWord({ term: 'probesel', partOfSpeech: 'n.', definitions: ['手选定位测试词'] }).wordId
+})()`)
 
 // 打开阅读器
 await evaluate(`(() => {
@@ -158,11 +168,71 @@ record(
   JSON.stringify(reader),
 )
 
+// 真实 DOM Range：选择同词第二次出现并手选，记录实际偏移并直接关联已有词。
+const selectedSecond = await evaluate(`(() => {
+  const root = document.querySelector('.v1-read-text[data-page-index="0"]')
+  if (!root) return null
+  const text = root.textContent ?? ''
+  const first = text.indexOf('probesel')
+  const second = text.indexOf('probesel', first + 1)
+  if (second < 0) return null
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  let remaining = second
+  let node = walker.nextNode()
+  while (node) {
+    if (remaining <= node.textContent.length) break
+    remaining -= node.textContent.length
+    node = walker.nextNode()
+  }
+  if (!node) return null
+  const range = document.createRange()
+  range.setStart(node, remaining)
+  range.setEnd(node, remaining + 'probesel'.length)
+  const selection = window.getSelection()
+  selection.removeAllRanges()
+  selection.addRange(range)
+  document.dispatchEvent(new Event('selectionchange'))
+  return { second, selected: selection.toString() }
+})()`)
+await sleep(250)
+const manualBarVisible = await evaluate(`Boolean(document.querySelector('.v1-reader-manual-bar'))`)
+record('D4：阅读器捕获实际 DOM 选区与第二处偏移', manualBarVisible && selectedSecond?.selected === 'probesel' && selectedSecond.second > 0, JSON.stringify(selectedSecond))
+if (manualBarVisible) await clickText('手选为候选')
+await sleep(450)
+const manualLinked = await evaluate(`(() => {
+  const b = window.__VM_V1_TEST__
+  const docId = ${JSON.stringify(importedDoc.id)}
+  const candidate = b.documents.candidatesFor(docId).find((item) => item.term === 'probesel')
+  const source = candidate?.wordId ? b.library.getWord(candidate.wordId)?.sources.find((item) => item.candidateId === candidate.id) : null
+  return {
+    status: candidate?.status,
+    wordId: candidate?.wordId,
+    starts: candidate?.occurrences.map((item) => item.startOffset) ?? [],
+    sourceStarts: source?.occurrences?.map((item) => item.startOffset) ?? [],
+    target: ${JSON.stringify(probeselWordId)},
+  }
+})()`)
+record(
+  'D4：手选已有词直接关联并保留第二处聚合来源',
+  manualLinked.status === 'linked' &&
+    manualLinked.wordId === manualLinked.target &&
+    manualLinked.starts.includes(selectedSecond?.second) &&
+    manualLinked.sourceStarts.includes(selectedSecond?.second),
+  JSON.stringify(manualLinked),
+)
+
 // 搜索与专注
-await setInput('.v1-reader-search', 'resilient')
+await setInput('.v1-reader-search', 'probesel')
 await sleep(300)
 const search = await evaluate(`({ count: document.querySelector('.v1-reader-search-count')?.innerText ?? '', hits: document.querySelectorAll('.v1-search-hit').length })`)
-record('D4：原文搜索显示匹配数/高亮', search.count.includes('1/') && search.hits > 0, JSON.stringify(search))
+await click('button[aria-label="下一处"]')
+await sleep(250)
+const secondSearch = await evaluate(`document.querySelector('.v1-reader-search-count')?.innerText ?? ''`)
+record(
+  'D4：同页多匹配搜索可逐项定位',
+  search.count.includes('1/2') && search.hits >= 2 && secondSearch.includes('2/2'),
+  JSON.stringify({ search, secondSearch }),
+)
 await clickText('专注')
 await sleep(250)
 const focused = await evaluate(`(() => {
@@ -235,7 +305,14 @@ if (sourceLink) {
   await sleep(600)
 }
 const sourceJump = await evaluate(`({ path: location.pathname, search: location.search, banner: document.querySelector('.v1-reader-banner')?.innerText ?? '' })`)
-record('D4：来源跳转进入阅读器且不覆盖正常进度', sourceJump.search.includes('source=1') && sourceJump.banner.includes('不覆盖正常阅读进度'), JSON.stringify(sourceJump))
+record(
+  'D4：来源按 occurrence/offset 跳转且不覆盖正常进度',
+  sourceJump.search.includes('source=1') &&
+    sourceJump.search.includes('offset=') &&
+    sourceJump.search.includes('occurrence=') &&
+    sourceJump.banner.includes('不覆盖正常阅读进度'),
+  JSON.stringify(sourceJump),
+)
 
 // 书签/笔记
 await clickText('书签', '.v1-reader-left-tabs button')

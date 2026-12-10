@@ -57,6 +57,10 @@
       <span>已选 {{ selectedIds.length }}</span>
       <button v-if="selectedIds.length && !readonly" type="button" class="v1-button v1-button--primary" @click="batchInclude">批量入库</button>
       <button v-if="selectedIds.length && !readonly" type="button" class="v1-button v1-button--ghost" @click="batchIgnore">批量忽略</button>
+      <template v-if="selectedIds.length && !readonly">
+        <button type="button" class="v1-text-button" @click="batchRestore">批量恢复待审核</button>
+        <button type="button" class="v1-text-button" @click="batchRetry">批量重试关联</button>
+      </template>
     </div>
     <div v-if="selectedIds.length && !readonly" class="v1-candidate-notebooks">
       <span>笔记本</span>
@@ -117,7 +121,8 @@
         </div>
 
         <div v-if="editingId === candidate.id" class="v1-candidate-edit">
-          <label>词元<input v-model="editForm.term" /></label>
+          <label>词元/原形<input v-model="editForm.term" /></label>
+          <label>词元（lemma）<input v-model="editForm.lemma" /></label>
           <label>词性<input v-model="editForm.partOfSpeech" /></label>
           <label>释义<textarea v-model="editForm.definition" rows="2" /></label>
           <button type="button" class="v1-button v1-button--secondary" @click="saveEdit(candidate.id)">保存修正</button>
@@ -173,7 +178,17 @@
     </div>
     <p v-else class="v1-candidate-empty">当前筛选没有候选。</p>
 
-    <div v-if="batchMessage" class="v1-candidate-batch-message">{{ batchMessage }}</div>
+    <div v-if="batchMessage" class="v1-candidate-batch-message">
+      <span>{{ batchMessage }}</span>
+      <details v-if="batchDetails.length">
+        <summary>逐项结果</summary>
+        <div v-for="item in batchDetails" :key="`${item.candidateId}-${item.status}`" class="v1-candidate-batch-item">
+          <strong>{{ candidateLabelFor(item.candidateId) }}</strong>
+          <span :class="item.status">{{ item.status }}</span>
+          <span>{{ item.reason }}</span>
+        </div>
+      </details>
+    </div>
 
     <el-dialog v-model="existingPickerOpen" title="选择已有词汇" width="520px" class="v1-dialog">
       <input v-model="existingQuery" class="v1-candidate-search" placeholder="搜索已有词汇" />
@@ -210,8 +225,9 @@ const selectedIds = ref<string[]>([])
 const selectedNotebookId = ref('')
 const expandedCandidateId = ref('')
 const editingId = ref('')
-const editForm = ref({ term: '', partOfSpeech: '', definition: '' })
+const editForm = ref({ term: '', lemma: '', partOfSpeech: '', definition: '' })
 const batchMessage = ref('')
+const batchDetails = ref<Array<{ candidateId: string; status: string; reason: string }>>([])
 const extractionDraft = ref({
   ...(store.getDocument(props.documentId)?.extractionConfigSnapshot ?? store.reading.extraction),
 })
@@ -341,19 +357,51 @@ async function include(candidate: V1DocumentCandidate): Promise<void> {
   if (result.undoId) undoNow.value = Date.now()
 }
 
+function candidateLabelFor(candidateId: string): string {
+  const candidate = store.getCandidate(candidateId)
+  return candidate ? `${candidate.term}（${candidate.status}）` : candidateId
+}
+
+function summarizeBatch(results: Array<{ candidateId?: string; status: string; reason: string }>): string {
+  batchDetails.value = results.map((item) => ({
+    candidateId: item.candidateId ?? '',
+    status: item.status,
+    reason: item.reason,
+  }))
+  const success = results.filter((item) => item.status === 'success' || item.status === 'included' || item.status === 'linked').length
+  const failed = results.filter((item) => item.status === 'failed' || item.status === 'trashed').length
+  const skipped = results.filter((item) => item.status === 'skipped').length
+  return `本批 ${results.length} 项：成功 ${success}，失败/待处理 ${failed}，跳过 ${skipped}`
+}
+
 function batchInclude(): void {
-  const results = store.batchAddCandidates(selectedIds.value, { notebookIds: notebookOptions() })
-  const success = results.filter((item) => item.status === 'included' || item.status === 'linked').length
-  const pending = results.filter((item) => item.status === 'trashed' || item.status === 'failed').length
-  batchMessage.value = `批量结果：${success} 成功，${pending} 项保留待处理；缺释义项未入库`
+  const frozen = [...selectedIds.value]
   selectedIds.value = []
+  const results = store.batchAddCandidates(frozen, { notebookIds: notebookOptions() })
+  batchMessage.value = summarizeBatch(results.map((item) => ({ ...item, candidateId: item.candidateId })))
   undoNow.value = Date.now()
 }
 
 function batchIgnore(): void {
-  for (const candidateId of selectedIds.value) store.setCandidateStatus(candidateId, 'ignored')
-  batchMessage.value = `已忽略 ${selectedIds.value.length} 项；可单项恢复待审核`
+  const frozen = [...selectedIds.value]
   selectedIds.value = []
+  const results = store.batchIgnoreCandidates(frozen)
+  batchMessage.value = summarizeBatch(results)
+}
+
+function batchRestore(): void {
+  const frozen = [...selectedIds.value]
+  selectedIds.value = []
+  const results = store.batchRestorePending(frozen)
+  batchMessage.value = summarizeBatch(results)
+}
+
+function batchRetry(): void {
+  const frozen = [...selectedIds.value]
+  selectedIds.value = []
+  const results = store.batchRetryLink(frozen, { notebookIds: notebookOptions() })
+  batchMessage.value = summarizeBatch(results)
+  undoNow.value = Date.now()
 }
 
 function ignore(candidate: V1DocumentCandidate): void {
@@ -373,6 +421,7 @@ function startEdit(candidate: V1DocumentCandidate): void {
   editingId.value = candidate.id
   editForm.value = {
     term: candidate.term,
+    lemma: candidate.lemma,
     partOfSpeech: candidate.partOfSpeech,
     definition: candidate.definition,
   }
@@ -408,8 +457,10 @@ function linkExisting(wordId: string): void {
 }
 
 async function undo(): Promise<void> {
-  const result = store.undoBatch(props.documentId)
-  batchMessage.value = result.reason
+  if (!latestUndo.value) return
+  const result = store.undoBatch(latestUndo.value.batchId)
+  const itemText = result.items.map((item) => `${item.candidateIds.length} 项 ${item.status === 'undone' ? '已撤销' : '冲突保留'}`).join('；')
+  batchMessage.value = `${result.reason}${itemText ? ` · ${itemText}` : ''}`
   if (result.status === 'conflict') ElMessage.warning(result.reason)
   else if (result.status === 'undone') ElMessage.success(result.reason)
 }
