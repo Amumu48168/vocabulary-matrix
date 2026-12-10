@@ -77,6 +77,13 @@
               <option value="not-started">未开始</option><option value="reviewing">审核中</option><option value="completed">完成</option>
             </select>
           </label>
+          <label class="v1-doc-select-filter">候选
+            <select v-model="candidateFilter">
+              <option value="all">全部</option>
+              <option value="pending">待审核</option>
+              <option value="link-pending">关联待处理</option>
+            </select>
+          </label>
           <button type="button" class="v1-text-button" @click="resetFilters">重置</button>
           <details class="v1-doc-debug">
             <summary>调试</summary>
@@ -209,7 +216,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useV1DocumentStore } from '@/v1/stores/documents'
 import { formatBytes, formatShortDate, documentKindLabel, parseLabel, extractLabel, reviewLabel } from '@/v1/documents/format'
@@ -217,10 +224,12 @@ import type { V1Document, V1DocumentFilters, V1DocumentOperationResult } from '@
 import V1DocumentImportDialog from '@/v1/components/documents/V1DocumentImportDialog.vue'
 
 const store = useV1DocumentStore()
+const route = useRoute()
 const router = useRouter()
 const VIEW_STATE_KEY = 'vm-v1-documents-view-v1'
 interface StoredViewState {
   filters: V1DocumentFilters
+  candidateFilter: 'all' | 'pending' | 'link-pending'
   loadedCount: number
   scrollY: number
 }
@@ -236,6 +245,7 @@ function readViewState(): StoredViewState | null {
   }
 }
 const storedView = readViewState()
+const candidateFilter = ref<'all' | 'pending' | 'link-pending'>(storedView?.candidateFilter ?? 'all')
 const filters = reactive<V1DocumentFilters>(storedView?.filters ?? {
   folderId: 'all',
   query: '',
@@ -262,7 +272,14 @@ const sentinel = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
 let filterSignature = ''
 
-const matchingDocuments = computed(() => store.queryDocuments(filters))
+const matchingDocuments = computed(() => {
+  const docs = store.queryDocuments(filters)
+  if (candidateFilter.value === 'all') return docs
+  return docs.filter((doc) => {
+    const counts = store.candidateCounts(doc.id)
+    return candidateFilter.value === 'pending' ? counts.pending > 0 : counts.linkPending > 0
+  })
+})
 const displayedDocuments = computed(() => matchingDocuments.value.slice(0, loadedCount.value))
 const selectedActiveIds = computed(() =>
   selectedIds.value.filter((documentId) => Boolean(store.getDocument(documentId))),
@@ -326,6 +343,7 @@ function resetFilters(): void {
   filters.review = 'all'
   filters.sort = 'recent'
   filters.direction = 'desc'
+  candidateFilter.value = 'all'
 }
 
 function clearSelection(): void {
@@ -359,7 +377,12 @@ function saveViewState(): void {
   try {
     sessionStorage.setItem(
       VIEW_STATE_KEY,
-      JSON.stringify({ filters, loadedCount: loadedCount.value, scrollY: window.scrollY }),
+      JSON.stringify({
+        filters,
+        candidateFilter: candidateFilter.value,
+        loadedCount: loadedCount.value,
+        scrollY: window.scrollY,
+      }),
     )
   } catch {
     // 视图上下文恢复不可用时仅本次导航有效。
@@ -574,6 +597,7 @@ function updateSelectionOnFilterChange(): void {
     filters.parse,
     filters.extract,
     filters.review,
+    candidateFilter.value,
   ])
   if (signature !== filterSignature) {
     filterSignature = signature
@@ -583,15 +607,23 @@ function updateSelectionOnFilterChange(): void {
 }
 
 watch(
-  () => [filters.folderId, filters.query, filters.kinds.join(','), filters.parse, filters.extract, filters.review],
+  () => [filters.folderId, filters.query, filters.kinds.join(','), filters.parse, filters.extract, filters.review, candidateFilter.value],
   updateSelectionOnFilterChange,
   { deep: true },
 )
 
 watch(
-  [() => ({ ...filters, kinds: [...filters.kinds] }), loadedCount],
+  [() => ({ ...filters, kinds: [...filters.kinds] }), candidateFilter, loadedCount],
   () => saveViewState(),
   { deep: true },
+)
+
+watch(
+  () => route.query.candidate,
+  () => {
+    applyRouteCandidateFilter()
+    updateSelectionOnFilterChange()
+  },
 )
 
 function onWindowScroll(): void {
@@ -600,7 +632,13 @@ function onWindowScroll(): void {
 
 onMounted(() => window.addEventListener('scroll', onWindowScroll, { passive: true }))
 
+function applyRouteCandidateFilter(): void {
+  const value = typeof route.query.candidate === 'string' ? route.query.candidate : ''
+  if (value === 'pending' || value === 'link-pending') candidateFilter.value = value
+}
+
 onMounted(async () => {
+  applyRouteCandidateFilter()
   await loadDocuments()
   updateSelectionOnFilterChange()
   if (storedView?.scrollY) {

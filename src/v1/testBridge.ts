@@ -2,6 +2,12 @@ import type { Pinia } from 'pinia'
 import { useV1LibraryStore } from '@/v1/stores/library'
 import { useV1LearningStore } from '@/v1/stores/learning'
 import { useV1DocumentStore } from '@/v1/stores/documents'
+import {
+  homeVocabularyMetrics,
+  proficiencyBuckets,
+  recentDocuments,
+  recentNotebooks,
+} from '@/v1/home/selectors'
 import * as learningRules from '@/v1/learning/rules'
 import { dayKey, splitIntervalByDay } from '@/v1/learning/time'
 
@@ -10,6 +16,13 @@ export interface V1TestBridge {
   library: ReturnType<typeof useV1LibraryStore>
   learning: ReturnType<typeof useV1LearningStore>
   documents: ReturnType<typeof useV1DocumentStore>
+  home: {
+    metrics: () => ReturnType<typeof homeVocabularyMetrics>
+    buckets: () => ReturnType<typeof proficiencyBuckets>
+    recentNotebooks: () => ReturnType<typeof recentNotebooks>
+    recentDocuments: () => ReturnType<typeof recentDocuments>
+    pendingCandidates: () => { pending: number; linkPending: number }
+  }
   rules: typeof learningRules
   time: { dayKey: typeof dayKey; splitIntervalByDay: typeof splitIntervalByDay }
 }
@@ -31,6 +44,19 @@ export function installV1TestBridge(pinia: Pinia): void {
     library: useV1LibraryStore(pinia),
     learning: useV1LearningStore(pinia),
     documents: useV1DocumentStore(pinia),
+    home: {
+      metrics: () => homeVocabularyMetrics(useV1LibraryStore(pinia).words, useV1LibraryStore(pinia).notebooks),
+      buckets: () => proficiencyBuckets(useV1LibraryStore(pinia).words),
+      recentNotebooks: () => recentNotebooks(useV1LibraryStore(pinia).notebooks),
+      recentDocuments: () => recentDocuments(useV1DocumentStore(pinia).documents),
+      pendingCandidates: () => {
+        const store = useV1DocumentStore(pinia)
+        return {
+          pending: store.pendingReviewAcrossDocuments().reduce((sum, item) => sum + item.pending, 0),
+          linkPending: store.linkPendingAcrossDocuments().reduce((sum, item) => sum + item.pending, 0),
+        }
+      },
+    },
     rules: learningRules,
     time: { dayKey, splitIntervalByDay },
   }

@@ -457,10 +457,14 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
   function finishAfterQueue(session: V1LearningSession): void {
     const hasInvalid = session.autoSkippedWordIds.length > 0
     const hasStillSkipped = session.stillSkippedWordIds.length > 0
-    const lastItem = session.queue[session.queue.length - 1]
-    // P-02 按实际结束原因：末词仍位于失效名单说明队列尾部全部失效，
-    // 即使前面已有反馈也应提前结束；失效发生在中间、末词正常反馈/跳过则正常完成。
-    const tailRemainingInvalid = Boolean(lastItem && session.autoSkippedWordIds.includes(lastItem.wordId))
+    // 按实际最终处理队列判断：进入复习阶段后，主队列末项不再代表最终结束原因。
+    const finalLastId =
+      session.phase === 'review-skipped' && session.reviewQueue.length
+        ? session.reviewQueue[session.reviewQueue.length - 1]
+        : session.queue[session.queue.length - 1]?.wordId
+    // P-02：最终末项仍位于失效名单说明尾部全部失效；仅主队列中途失效、
+    // 复习项正常完成或全程有有效反馈后末项正常则正常完成。
+    const tailRemainingInvalid = Boolean(finalLastId && session.autoSkippedWordIds.includes(finalLastId))
     if (tailRemainingInvalid) {
       finishSession(session, 'remaining-invalid', 'ended')
       return

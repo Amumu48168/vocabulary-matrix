@@ -164,7 +164,7 @@
 | `npm run d2:smoke` | ✅ **42 / 42** |
 | `npm run d2:review` | ✅ **28 / 28** |
 | `npm run d3:rules` | ✅ **24 / 24** |
-| `npm run d3:review` | ✅ **22 / 22** |
+| `npm run d3:review` | ✅ **24 / 24** |
 | `npm run d3:smoke` | ✅ **25 / 25** |
 | `npm run d1:contrast` | ✅ **19 / 19** 静态色值 |
 | `node scripts/smoke-test.mjs` | ✅ **32 / 32** |

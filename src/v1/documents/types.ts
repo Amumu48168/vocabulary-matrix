@@ -151,6 +151,7 @@ export interface V1DocumentOperationResult {
 export interface V1DocumentUndoRecord {
   id: string
   batchId: string
+  sequence: number
   documentId: string
   candidateIds: string[]
   wordIds: string[]

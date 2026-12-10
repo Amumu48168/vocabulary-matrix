@@ -92,10 +92,10 @@ await evaluate(`(() => {
   b.documents.setAutoAdvance(false)
   b.documents.setTestClock('2026-12-10T02:00:00.000Z')
   const d = b.documents
-  const partial = d.executeImport(d.planImport([{ name: 'partial-policy.pdf', kind: 'pdf', sizeBytes: 2200000, contentScenario: 'partial' }], 'v1-doc-folder-academic'), [{ action: 'import' }], 'v1-doc-folder-academic')
+  const partial = d.executeImport(d.planImport([{ name: 'partial-policy.pdf', kind: 'pdf', sizeBytes: 2200000, contentScenario: 'partial', contentIdentity: 'fixture:partial-policy-pdf' }], 'v1-doc-folder-academic'), [{ action: 'import' }], 'v1-doc-folder-academic')
   const txt = d.executeImport(d.planImport([{ name: 'class-reading-notes.txt', kind: 'txt', sizeBytes: 1800, text: 'A rigorous reader should maintain transparency and scrutinize evidence. In context, a coherent framework can facilitate collaboration and mitigate avoidable risk.\\n\\nThe resilient team should verify the hypothesis before it promotes a policy at scale.' }], 'v1-doc-folder-class'), [{ action: 'import' }], 'v1-doc-folder-class')
   d.runAllTasks(20)
-  const running = d.executeImport(d.planImport([{ name: 'running-report.pdf', kind: 'pdf', sizeBytes: 5400000 }], null), [{ action: 'import' }], null)
+  const running = d.executeImport(d.planImport([{ name: 'running-report.pdf', kind: 'pdf', sizeBytes: 5400000, contentIdentity: 'fixture:running-report-pdf' }], null), [{ action: 'import' }], null)
   d.advanceTasks()
   const doc = d.getDocument('v1-doc-economist')
   const manual = d.addManualCandidate(doc.id, 'attentionprobe', 0, 0, 14)

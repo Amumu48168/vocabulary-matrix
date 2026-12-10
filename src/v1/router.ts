@@ -14,13 +14,8 @@ export const v1Routes: RouteRecordRaw = {
     {
       path: 'home',
       name: 'v1-home',
-      component: () => import('@/v1/views/V1PlaceholderView.vue'),
+      component: () => import('@/v1/views/V1HomeView.vue'),
       meta: { title: '首页' },
-      props: {
-        title: '首页',
-        batch: 'D5',
-        description: '目标、继续学习、统计、熟练度与最近记录将在 D5 深化。',
-      },
     },
     {
       path: 'vocabulary',

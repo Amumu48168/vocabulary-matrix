@@ -58,6 +58,7 @@ function seedNotebooks(): V1Notebook[] {
       wordOrder: linked.map((word) => word.id),
       createdAt: isoDaysAgo(30 + index),
       updatedAt: isoDaysAgo(index),
+      lastVisitedAt: index < 2 ? isoDaysAgo(index + 0.5) : null,
       deletedAt: null,
     }
   })
@@ -75,6 +76,7 @@ function seedAllNotebooks(): V1Notebook[] {
       wordOrder: [],
       createdAt: isoDaysAgo(40),
       updatedAt: isoDaysAgo(6),
+      lastVisitedAt: null,
       deletedAt: isoDaysAgo(2),
     },
   ]
@@ -429,6 +431,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     }
     if (input.notebookId) addNotebookLink(word, input.notebookId)
     words.value = [word, ...words.value]
+    if (input.notebookId) addWordToNotebook(word.id, input.notebookId)
     bump()
     return { result: 'created', wordId: word.id }
   }
@@ -517,11 +520,19 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
       wordOrder: [],
       createdAt: nowIso(),
       updatedAt: nowIso(),
+      lastVisitedAt: null,
       deletedAt: null,
     }
     notebooks.value = [notebook, ...notebooks.value]
     bump()
     return notebook
+  }
+
+  function visitNotebook(id: string): void {
+    const notebook = getNotebook(id)
+    if (!notebook || notebook.deletedAt) return
+    notebook.lastVisitedAt = nowIso()
+    bump()
   }
 
   function updateNotebook(id: string, input: Partial<Pick<V1Notebook, 'name' | 'description' | 'color' | 'icon'>>): void {
@@ -946,6 +957,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     permanentDeleteWord,
     createNotebook,
     updateNotebook,
+    visitNotebook,
     softDeleteNotebook,
     restoreNotebook,
     permanentDeleteNotebook,

@@ -255,7 +255,7 @@ async function main() {
     b.documents.setAutoAdvance(false)
     const inputs = [
       { name: 'D2-task-example.txt', kind: 'txt', sizeBytes: 500, text: 'A coherent framework can facilitate collaboration.' },
-      { name: 'D2-task-example.pdf', kind: 'pdf', sizeBytes: 1200 },
+      { name: 'D2-task-example.pdf', kind: 'pdf', sizeBytes: 1200, contentIdentity: 'fixture:d2-task-example-pdf' },
     ]
     const result = b.documents.executeImport(b.documents.planImport(inputs, null), [{ action: 'import' }, { action: 'import' }], null)
     b.documents.advanceTasks()

@@ -150,7 +150,7 @@ record(
 )
 
 const partial = await evalD(`
-  const input = { name: 'partial-fixture.pdf', kind: 'pdf', sizeBytes: 2000, contentScenario: 'partial' }
+  const input = { name: 'partial-fixture.pdf', kind: 'pdf', sizeBytes: 2000, contentScenario: 'partial', contentIdentity: 'fixture:partial-pdf' }
   const plan = d.planImport([input], null)
   const result = d.executeImport(plan, [{ action: 'import' }], null)
   d.runAllTasks(20)
@@ -171,7 +171,7 @@ record(
 )
 
 const scanned = await evalD(`
-  const result = d.executeImport(d.planImport([{ name: 'scan-fixture.pdf', kind: 'pdf', sizeBytes: 2000, contentScenario: 'scanned' }], null), [{ action: 'import' }], null)
+  const result = d.executeImport(d.planImport([{ name: 'scan-fixture.pdf', kind: 'pdf', sizeBytes: 2000, contentScenario: 'scanned', contentIdentity: 'fixture:scan-pdf' }], null), [{ action: 'import' }], null)
   d.runAllTasks(20)
   const doc = d.getDocument(result.createdDocumentIds[0])
   return { parse: doc.parseStatus, extract: doc.extractStatus, review: doc.reviewStatus, counts: d.candidateCounts(doc.id) }
@@ -183,7 +183,7 @@ record(
 )
 
 const parseFailure = await evalD(`
-  const result = d.executeImport(d.planImport([{ name: 'broken.pdf', kind: 'pdf', sizeBytes: 2000, simulateParseFailure: true }], null), [{ action: 'import' }], null)
+  const result = d.executeImport(d.planImport([{ name: 'broken.pdf', kind: 'pdf', sizeBytes: 2000, simulateParseFailure: true, contentIdentity: 'fixture:broken-pdf' }], null), [{ action: 'import' }], null)
   d.runAllTasks(20)
   const doc = d.getDocument(result.createdDocumentIds[0])
   const first = doc.parseStatus
@@ -673,6 +673,125 @@ record(
   JSON.stringify(independentBatches),
 )
 
+const sharedBatchConflict = await evalD(`
+  const doc = d.activeDocuments.find((item) => item.kind === 'txt')
+  const first = d.addManualCandidate(doc.id, 'sharedbatchprobe', 0, 0, 16)
+  d.updateCandidate(first.id, { definition: '共享批次第一候选' })
+  const second = JSON.parse(JSON.stringify(first))
+  second.id = 'cand-shared-batch-second'
+  second.definition = '共享批次第二候选'
+  second.occurrences = second.occurrences.map((item) => ({ ...item, id: item.id + '-second' }))
+  second.selectedOccurrenceId = second.occurrences[0]?.id ?? ''
+  b.documents.candidates.push(second)
+  doc.candidateIds.push(second.id)
+  const third = d.addManualCandidate(doc.id, 'independentbatchprobe', 0, 0, 22)
+  d.updateCandidate(third.id, { definition: '独立批次候选' })
+  const results = d.batchAddCandidates([first.id, second.id, third.id], {})
+  const wordIdShared = d.getCandidate(first.id).wordId
+  const wordIdIndependent = d.getCandidate(third.id).wordId
+  d.updateCandidate(second.id, { definition: '入库后编辑第二候选' })
+  const undo = d.undoBatch(results[0].batchId)
+  return {
+    statuses: results.map((item) => item.status),
+    undo,
+    wordIdShared,
+    wordIdIndependent,
+    sharedWordExists: Boolean(b.library.getWord(wordIdShared)),
+    independentWordExists: Boolean(b.library.getWord(wordIdIndependent)),
+    firstStatus: d.getCandidate(first.id).status,
+    secondStatus: d.getCandidate(second.id).status,
+    thirdStatus: d.getCandidate(third.id).status,
+  }
+`)
+record(
+  'D4：同批共享新词冲突时整组保留，独立组可撤销',
+  sharedBatchConflict.statuses[0] === 'included' &&
+    sharedBatchConflict.statuses[1] === 'linked' &&
+    sharedBatchConflict.undo.status === 'conflict' &&
+    sharedBatchConflict.undo.undone === 1 &&
+    sharedBatchConflict.sharedWordExists &&
+    sharedBatchConflict.independentWordExists === false &&
+    sharedBatchConflict.firstStatus === 'included' &&
+    sharedBatchConflict.secondStatus === 'linked' &&
+    sharedBatchConflict.thirdStatus === 'pending',
+  JSON.stringify(sharedBatchConflict),
+)
+
+const collectionFallback = await evalD(`
+  const doc = d.getDocument('v1-doc-economist')
+  const word = b.library.activeWords.find((item) =>
+    d.candidatesFor(doc.id).some(
+      (candidate) =>
+        !candidate.wordId &&
+        candidate.status === 'pending' &&
+        candidate.lemma.toLowerCase() === item.term.toLowerCase(),
+    ),
+  )
+  const candidate = d.candidatesFor(doc.id).find(
+    (item) => !item.wordId && item.status === 'pending' && item.lemma.toLowerCase() === word.term.toLowerCase(),
+  )
+  const before = d.getCandidateCollectionState(candidate)
+  b.library.softDeleteWord(word.id)
+  const trashed = d.getCandidateCollectionState(candidate)
+  b.library.restoreWord(word.id)
+  const restored = d.getCandidateCollectionState(candidate)
+  return { before, trashed, restored, wordId: candidate.wordId, status: candidate.status }
+`)
+record(
+  'D4：未关联候选按实际词库显示收录状态且不改审核历史',
+  collectionFallback.before === 'active' &&
+    collectionFallback.trashed === 'trashed' &&
+    collectionFallback.restored === 'active' &&
+    collectionFallback.wordId === null &&
+    collectionFallback.status === 'pending',
+  JSON.stringify(collectionFallback),
+)
+
+const notebookSuccess = await evalD(`
+  const doc = d.activeDocuments.find((item) => item.kind === 'txt')
+  const notebook = b.library.activeNotebooks[0]
+  const candidate = d.addManualCandidate(doc.id, 'notebooksuccessprobe', 0, 0, 20)
+  d.updateCandidate(candidate.id, { definition: '笔记本成功入库测试' })
+  const result = d.addCandidateToLibrary(candidate.id, { notebookIds: [notebook.id] })
+  const word = result.wordId ? b.library.getWord(result.wordId) : null
+  return {
+    result,
+    hasNotebook: Boolean(word?.notebookLinks.some((link) => link.notebookId === notebook.id && !link.removedAt)),
+    notebooks: b.library.activeNotebookRefs(word).map((item) => item.id),
+    notebookId: notebook.id,
+  }
+`)
+record(
+  'D4：新建词入库实际写入所选笔记本关系',
+  notebookSuccess.result.status === 'included' && notebookSuccess.hasNotebook && notebookSuccess.notebooks.includes(notebookSuccess.notebookId),
+  JSON.stringify(notebookSuccess),
+)
+
+const notebookFailure = await evalD(`
+  const doc = d.activeDocuments.find((item) => item.kind === 'txt')
+  const notebook = b.library.createNotebook({ name: '失效笔记本', description: '', color: '#DBEAFE', icon: 'Collection' })
+  b.library.softDeleteNotebook(notebook.id)
+  const candidate = d.addManualCandidate(doc.id, 'notebookfailureprobe', 0, 0, 21)
+  d.updateCandidate(candidate.id, { definition: '笔记本失败测试' })
+  const result = d.addCandidateToLibrary(candidate.id, { notebookIds: [notebook.id] })
+  return { result, status: d.getCandidate(candidate.id).status, linkError: d.getCandidate(candidate.id).linkError, word: Boolean(d.getCandidate(candidate.id).wordId) }
+`)
+record(
+  'D4：失效笔记本返回关联待处理，不忽略非成功结果',
+  notebookFailure.result.status === 'failed' && notebookFailure.status === 'link-pending' && notebookFailure.linkError && notebookFailure.word === false,
+  JSON.stringify(notebookFailure),
+)
+
+const missingPdfIdentity = await evalD(`
+  const plan = d.planImport([{ name: 'no-identity.pdf', kind: 'pdf', sizeBytes: 1000 }], null)
+  return plan[0]
+`)
+record(
+  'D4：缺少显式身份的 PDF 夹具拒绝导入',
+  missingPdfIdentity.status === 'invalid' && missingPdfIdentity.reason.includes('显式内容身份'),
+  JSON.stringify(missingPdfIdentity),
+)
+
 const sameMillisIds = await evalD(`
   const ids = []
   for (let index = 0; index < 30; index += 1) {
@@ -779,7 +898,7 @@ record(
 )
 
 const zeroReview = await evalD(`
-  const failed = d.executeImport(d.planImport([{ name: 'zero-review-fail.pdf', kind: 'pdf', sizeBytes: 800, simulateParseFailure: true }], null), [{ action: 'import' }], null)
+  const failed = d.executeImport(d.planImport([{ name: 'zero-review-fail.pdf', kind: 'pdf', sizeBytes: 800, simulateParseFailure: true, contentIdentity: 'fixture:zero-review-pdf' }], null), [{ action: 'import' }], null)
   d.runAllTasks(20)
   const failedDoc = d.getDocument(failed.createdDocumentIds[0])
   const scanned = d.getDocument('v1-doc-scanned')

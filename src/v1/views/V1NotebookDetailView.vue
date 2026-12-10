@@ -107,7 +107,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Collection,
@@ -146,6 +146,16 @@ const notebook = computed(() => {
   const value = store.getNotebook(id)
   return value && !value.deletedAt ? value : undefined
 })
+function recordVisit(): void {
+  if (notebook.value) store.visitNotebook(notebook.value.id)
+}
+
+onMounted(recordVisit)
+watch(
+  () => route.params.notebookId,
+  () => recordVisit(),
+)
+
 const linkedWords = computed(() => (notebook.value ? store.notebookWords(notebook.value.id) : []))
 const linkedIds = computed(() => new Set(linkedWords.value.map((item) => item.word.id)))
 const addCandidates = computed(() => {

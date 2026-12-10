@@ -453,6 +453,56 @@ record(
 await evalL(`if (b.learning.activeSession) b.learning.endSession(b.learning.activeSession.id, 'test-cleanup')`)
 
 await reset()
+const reviewTailInvalid = await evalL(`
+  const started = b.learning.startSession({ mode: 'free', notebookId: null, quantity: 3, seed: 41 })
+  const session = started.session
+  const ids = session.queue.map((item) => item.wordId)
+  b.learning.skipCurrent(session.id)
+  b.learning.skipCurrent(session.id)
+  b.learning.reveal(session.id)
+  b.learning.submitFeedback({ sessionId: session.id, submissionId: 'review-tail-main', result: 'know' })
+  b.library.softDeleteWord(ids[1])
+  b.learning.reveal(session.id)
+  b.learning.submitFeedback({ sessionId: session.id, submissionId: 'review-tail-first', result: 'know' })
+  b.learning.refreshSession(session.id)
+  return { status: session.status, reason: session.endReason, results: Object.keys(session.results).length, invalid: session.autoSkippedWordIds.length, still: session.stillSkippedWordIds.length, phase: session.phase }
+`)
+record(
+  'D3R：复习队列尾部全部失效提前结束并保留反馈',
+  reviewTailInvalid.status === 'ended' &&
+    reviewTailInvalid.reason === 'remaining-invalid' &&
+    reviewTailInvalid.results === 2 &&
+    reviewTailInvalid.invalid >= 1,
+  JSON.stringify(reviewTailInvalid),
+)
+
+await reset()
+const mainTailInvalidReviewValid = await evalL(`
+  const started = b.learning.startSession({ mode: 'free', notebookId: null, quantity: 3, seed: 42 })
+  const session = started.session
+  const ids = session.queue.map((item) => item.wordId)
+  b.learning.skipCurrent(session.id)
+  b.learning.reveal(session.id)
+  b.learning.submitFeedback({ sessionId: session.id, submissionId: 'main-tail-second', result: 'know' })
+  b.library.softDeleteWord(ids[2])
+  b.learning.refreshSession(session.id)
+  const phaseBeforeReview = session.phase
+  b.learning.reveal(session.id)
+  b.learning.submitFeedback({ sessionId: session.id, submissionId: 'main-tail-review', result: 'know' })
+  return { status: session.status, reason: session.endReason, results: Object.keys(session.results).length, invalid: session.autoSkippedWordIds.length, phaseBeforeReview }
+`)
+record(
+  'D3R：主队列末项失效但复习项正常完成不算提前结束',
+  mainTailInvalidReviewValid.status === 'completed' &&
+    mainTailInvalidReviewValid.reason === 'completed-with-invalid' &&
+    mainTailInvalidReviewValid.results === 2 &&
+    mainTailInvalidReviewValid.invalid >= 1 &&
+    mainTailInvalidReviewValid.phaseBeforeReview === 'review-skipped',
+  JSON.stringify(mainTailInvalidReviewValid),
+)
+await evalL(`if (b.learning.activeSession) b.learning.endSession(b.learning.activeSession.id, 'test-cleanup')`)
+
+await reset()
 const partialInvalid = await evalL(`
   const started = b.learning.startSession({ mode: 'free', notebookId: null, quantity: 3, seed: 16 })
   const session = started.session

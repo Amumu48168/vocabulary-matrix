@@ -43,6 +43,9 @@
           <option v-for="notebook in store.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
         </select>
       </label>
+      <button type="button" class="v1-button v1-button--ghost" :class="{ 'v1-filter-active': masteredOnly }" @click="masteredOnly = !masteredOnly">
+        仅已掌握
+      </button>
       <button type="button" class="v1-button v1-button--ghost v1-clear-filter" @click="clearFilters">重置</button>
       <label class="v1-select-control v1-sort-control">
         <span class="v1-sr-only">排序</span>
@@ -220,6 +223,7 @@ const query = ref('')
 const partOfSpeech = ref('all')
 const proficiencyFilter = ref<'all' | string>('all')
 const notebookFilter = ref('all')
+const masteredOnly = ref(false)
 const sortDirection = ref<V1VocabularySortDirection>('newest')
 const page = ref(1)
 const scenario = ref<V1DemoScenario>('normal')
@@ -262,6 +266,7 @@ function filterAndSort(): V1VocabularyRow[] {
       if (partOfSpeech.value !== 'all' && row.partOfSpeech !== partOfSpeech.value) return false
       if (proficiencyFilter.value !== 'all' && row.proficiency !== (Number(proficiencyFilter.value) as V1ProficiencyLevel)) return false
       if (notebookFilter.value !== 'all' && !row.notebooks.some((item) => item.id === notebookFilter.value)) return false
+      if (masteredOnly.value && !store.getWord(row.id)?.mastered) return false
       return true
     })
     .sort((a, b) => {
@@ -302,7 +307,7 @@ function resetAndLoad(): void {
   void loadPage()
 }
 
-watch([query, partOfSpeech, proficiencyFilter, notebookFilter], resetAndLoad)
+watch([query, partOfSpeech, proficiencyFilter, notebookFilter, masteredOnly], resetAndLoad)
 watch(sortDirection, () => void loadPage())
 watch(page, () => void loadPage())
 watch(() => store.version, () => void loadPage())
@@ -336,6 +341,7 @@ function clearFilters(): void {
   partOfSpeech.value = 'all'
   proficiencyFilter.value = 'all'
   notebookFilter.value = 'all'
+  masteredOnly.value = false
 }
 
 function openDrawer(row: V1VocabularyRow): void {
@@ -354,6 +360,7 @@ function setScenario(next: V1DemoScenario): void {
     partOfSpeech.value = 'all'
     proficiencyFilter.value = 'all'
     notebookFilter.value = 'all'
+    masteredOnly.value = false
   }
   page.value = 1
   selectedMap.value = new Map()
@@ -497,6 +504,7 @@ function handleWordSaved(): void {
   partOfSpeech.value = 'all'
   proficiencyFilter.value = 'all'
   notebookFilter.value = 'all'
+  masteredOnly.value = false
   page.value = 1
   selectedMap.value = new Map()
   void loadPage()
@@ -515,7 +523,16 @@ function openWordFromQuery(): void {
   }
 }
 
+function applyRouteFilters(): void {
+  const proficiency = typeof route.query.proficiency === 'string' ? route.query.proficiency : ''
+  proficiencyFilter.value = ['0', '1', '2', '3', '4'].includes(proficiency) ? proficiency : 'all'
+  masteredOnly.value = route.query.mastered === '1'
+  const notebook = typeof route.query.notebook === 'string' ? route.query.notebook : ''
+  notebookFilter.value = notebook && store.getNotebook(notebook) ? notebook : 'all'
+}
+
 onMounted(async () => {
+  applyRouteFilters()
   await loadPage()
   openWordFromQuery()
 })
@@ -523,5 +540,13 @@ onMounted(async () => {
 watch(
   () => route.query.wordId,
   () => openWordFromQuery(),
+)
+
+watch(
+  () => [route.query.proficiency, route.query.mastered, route.query.notebook],
+  () => {
+    applyRouteFilters()
+    resetAndLoad()
+  },
 )
 </script>

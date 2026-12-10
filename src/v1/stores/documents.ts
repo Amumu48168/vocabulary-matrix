@@ -216,6 +216,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   const storageError = ref(false)
   const autoAdvance = ref(true)
   let seeded = false
+  let undoSequence = 0
 
   function nowMs(): number {
     return clockOverrideMs.value ?? Date.now()
@@ -741,6 +742,9 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       if (input.kind === 'pdf' && input.passwordProtected) {
         return { ...base, status: 'invalid', reason: '密码 PDF 不能导入，且不会创建记录' }
       }
+      if (input.kind === 'pdf' && !input.contentIdentity) {
+        return { ...base, status: 'invalid', reason: 'PDF 模拟夹具缺少显式内容身份，不能用名称/大小冒充去重' }
+      }
       if (targetFolderId) {
         const folder = getFolder(targetFolderId)
         if (!folder || folder.deletedAt) return { ...base, status: 'invalid', reason: '目标文件夹已失效' }
@@ -1211,10 +1215,17 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   }
 
   function getCandidateCollectionState(candidate: V1DocumentCandidate): 'active' | 'trashed' | 'missing' {
-    if (!candidate.wordId) return 'missing'
-    const word = library.getWord(candidate.wordId)
-    if (!word) return 'missing'
-    return word.deletedAt ? 'trashed' : 'active'
+    const linked = candidate.wordId ? library.getWord(candidate.wordId) : undefined
+    if (linked) return linked.deletedAt ? 'trashed' : 'active'
+    // 无关联/旧身份失效时按当前有效词库同词实际匹配显示收录状态；
+    // 只用于展示，不会自动把候选改为已关联或改写审核历史。
+    const activeMatch =
+      library.findActiveByTerm(candidate.lemma) ?? library.findActiveByTerm(candidate.term)
+    if (activeMatch) return 'active'
+    const trashedMatch =
+      library.findTrashedByTerm(candidate.lemma) ?? library.findTrashedByTerm(candidate.term)
+    if (trashedMatch) return 'trashed'
+    return 'missing'
   }
 
   function sourceForCandidate(doc: V1Document, candidate: V1DocumentCandidate): V1WordSource {
@@ -1606,15 +1617,17 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
         return { status: 'failed', reason: '词汇关联写入失败，候选保留关联待处理' }
       }
       const addedNotebookLinks: Array<{ wordId: string; notebookId: string }> = []
+      let notebookFailure: string | null = null
       for (const notebookId of notebookIds) {
         const existed = active.notebookLinks.some((link) => link.notebookId === notebookId && !link.removedAt)
         if (existed) continue
         const linkResult = library.addWordToNotebook(active.id, notebookId)
         if (linkResult.result === 'added') addedNotebookLinks.push({ wordId: active.id, notebookId })
+        else if (linkResult.result !== 'duplicate') notebookFailure = '笔记本关系写入失败，可重试'
       }
-      candidate.status = 'linked'
+      candidate.status = notebookFailure ? 'link-pending' : 'linked'
       candidate.wordId = active.id
-      candidate.linkError = null
+      candidate.linkError = notebookFailure
       candidate.updatedAt = now()
       refreshReviewStatus(doc)
       const undo = recordUndo(
@@ -1628,9 +1641,13 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       )
       persist()
       return {
-        status: 'linked',
+        status: notebookFailure ? 'failed' : 'linked',
         wordId: active.id,
-        reason: sourceResult.result === 'duplicate' ? '已关联到已有词汇（来源已存在）' : '已关联到已有词汇',
+        reason: notebookFailure
+          ? notebookFailure
+          : sourceResult.result === 'duplicate'
+            ? '已关联到已有词汇（来源已存在）'
+            : '已关联到已有词汇',
         undoId: undo.id,
         batchId,
       }
@@ -1655,14 +1672,23 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       return { status: 'linked', wordId: created.wordId, reason: '已关联到已有词汇', batchId }
     }
     const addedNotebookLinks: Array<{ wordId: string; notebookId: string }> = []
-    if (notebookIds[0]) addedNotebookLinks.push({ wordId: created.wordId, notebookId: notebookIds[0] })
+    let notebookFailure: string | null = null
+    if (notebookIds[0]) {
+      if (library.activeNotebookRefs(library.getWord(created.wordId)!).some((notebook) => notebook.id === notebookIds[0])) {
+        addedNotebookLinks.push({ wordId: created.wordId, notebookId: notebookIds[0] })
+      } else {
+        notebookFailure = '首个笔记本关系写入失败，可重试'
+      }
+    }
     for (const notebookId of notebookIds.slice(1)) {
       const linkResult = library.addWordToNotebook(created.wordId, notebookId)
       if (linkResult.result === 'added') addedNotebookLinks.push({ wordId: created.wordId, notebookId })
+      else if (linkResult.result !== 'duplicate') notebookFailure = '笔记本关系写入失败，可重试'
     }
     const sourceResult = library.addSource(created.wordId, source)
-    candidate.status = sourceResult.result === 'missing' ? 'link-pending' : 'included'
-    candidate.linkError = sourceResult.result === 'missing' ? '来源写入失败，可重试' : null
+    candidate.status = sourceResult.result === 'missing' || notebookFailure ? 'link-pending' : 'included'
+    candidate.linkError =
+      sourceResult.result === 'missing' ? '来源写入失败，可重试' : notebookFailure
     candidate.wordId = created.wordId
     candidate.updatedAt = now()
     refreshReviewStatus(doc)
@@ -1795,9 +1821,11 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       const word = library.getWord(wordId)
       if (word) wordSnapshots[wordId] = wordFingerprint(word)
     }
+    undoSequence += 1
     const record: V1DocumentUndoRecord = {
       id: id('v1-doc-undo'),
       batchId,
+      sequence: undoSequence,
       documentId,
       candidateIds,
       wordIds,
@@ -1875,6 +1903,34 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     record.used = true
   }
 
+  function verifyUndoRecord(record: V1DocumentUndoRecord): string[] {
+    const failures: string[] = []
+    for (const candidateId of record.candidateIds) {
+      const candidate = getCandidate(candidateId)
+      if (!candidate || candidate.status !== 'pending' || candidate.wordId !== null) {
+        failures.push(`候选未恢复待审核：${candidateId}`)
+      }
+    }
+    for (const wordId of record.createdWordIds) {
+      if (library.getWord(wordId)) failures.push(`本次新建词汇仍存在：${wordId}`)
+    }
+    for (const added of record.addedSources) {
+      if (record.createdWordIds.includes(added.wordId)) continue
+      const word = library.getWord(added.wordId)
+      if (word?.sources.some((source) => source.id === added.sourceId)) {
+        failures.push(`本次新增来源仍存在：${added.sourceId}`)
+      }
+    }
+    for (const added of record.addedNotebookLinks) {
+      if (record.createdWordIds.includes(added.wordId)) continue
+      const word = library.getWord(added.wordId)
+      if (word?.notebookLinks.some((link) => link.notebookId === added.notebookId && !link.removedAt)) {
+        failures.push(`本次新增笔记本关系仍存在：${added.notebookId}`)
+      }
+    }
+    return failures
+  }
+
   function undoAdd(
     undoId: string,
   ): { status: 'undone' | 'expired' | 'conflict' | 'missing'; reason: string; conflictCandidateIds?: string[] } {
@@ -1897,7 +1953,11 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       }
     }
     applyUndoRecord(record)
+    const failures = verifyUndoRecord(record)
     persist()
+    if (failures.length) {
+      return { status: 'conflict', reason: `撤销结果校验失败，请人工处理：${failures.join('；')}`, conflictCandidateIds: record.candidateIds }
+    }
     return { status: 'undone', reason: '已撤销本次操作；已有词、原来源和学习历史保留' }
   }
 
@@ -2342,40 +2402,85 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
         })),
       }
     }
-    // 同批次共享词汇以最后一条快照为准，避免前一条缺少后续新增来源而误冲突。
-    const finalWordSnapshots: Record<string, string> = {}
+    // 按真实操作序列排序，并以共享词汇连通分量分组；同组任一冲突整体保留。
+    const parent = new Map<string, string>()
+    for (const record of records) parent.set(record.id, record.id)
+    const find = (idValue: string): string => {
+      const current = parent.get(idValue) ?? idValue
+      if (current === idValue) return idValue
+      const root = find(current)
+      parent.set(idValue, root)
+      return root
+    }
+    const union = (a: string, b: string): void => {
+      const rootA = find(a)
+      const rootB = find(b)
+      if (rootA !== rootB) parent.set(rootB, rootA)
+    }
+    const wordOwner = new Map<string, string>()
     for (const record of records) {
       for (const wordId of record.wordIds) {
-        finalWordSnapshots[wordId] = record.wordSnapshots[wordId] ?? finalWordSnapshots[wordId]
+        const owner = wordOwner.get(wordId)
+        if (owner) union(owner, record.id)
+        else wordOwner.set(wordId, record.id)
       }
+    }
+    const groups = new Map<string, V1DocumentUndoRecord[]>()
+    for (const record of records) {
+      const root = find(record.id)
+      const group = groups.get(root) ?? []
+      group.push(record)
+      groups.set(root, group)
     }
     const items: Array<{ candidateIds: string[]; status: 'undone' | 'conflict'; reason: string }> = []
-    const valid: V1DocumentUndoRecord[] = []
-    for (const record of records) {
-      const conflicts = undoConflictReasons(record, finalWordSnapshots)
+    let undone = 0
+    let conflictGroups = 0
+    for (const group of groups.values()) {
+      group.sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0))
+      const groupWordSnapshots: Record<string, string> = {}
+      for (const record of group) {
+        for (const wordId of record.wordIds) {
+          groupWordSnapshots[wordId] = record.wordSnapshots[wordId] ?? groupWordSnapshots[wordId]
+        }
+      }
+      const conflicts = [...new Set(group.flatMap((record) => undoConflictReasons(record, groupWordSnapshots)))]
       if (conflicts.length) {
-        items.push({
-          candidateIds: record.candidateIds,
-          status: 'conflict',
-          reason: conflicts.join('；'),
-        })
-        record.used = true
-      } else {
-        valid.push(record)
+        conflictGroups += 1
+        for (const record of group) {
+          record.used = true
+          items.push({
+            candidateIds: record.candidateIds,
+            status: 'conflict',
+            reason: conflicts.join('；'),
+          })
+        }
+        continue
+      }
+      for (const record of group) applyUndoRecord(record)
+      const verification = group.flatMap((record) => verifyUndoRecord(record))
+      if (verification.length) {
+        conflictGroups += 1
+        for (const record of group) {
+          items.push({
+            candidateIds: record.candidateIds,
+            status: 'conflict',
+            reason: `撤销结果校验失败：${verification.join('；')}`,
+          })
+        }
+        continue
+      }
+      for (const record of group) {
+        undone += 1
+        items.push({ candidateIds: record.candidateIds, status: 'undone', reason: '已撤销本次操作' })
       }
     }
-    for (const record of valid) {
-      applyUndoRecord(record)
-      items.push({ candidateIds: record.candidateIds, status: 'undone', reason: '已撤销本次操作' })
-    }
     persist()
-    const undone = items.filter((item) => item.status === 'undone').length
     const conflicts = items.filter((item) => item.status === 'conflict').length
     return {
-      status: conflicts ? 'conflict' : 'undone',
+      status: conflictGroups ? 'conflict' : 'undone',
       undone,
-      reason: conflicts
-        ? `已撤销 ${undone} 项，${conflicts} 项有后续依赖已保留`
+      reason: conflictGroups
+        ? `已撤销 ${undone} 项，${conflicts} 项/共享依赖组有后续依赖已保留`
         : `已撤销 ${undone} 项本次操作`,
       items,
     }

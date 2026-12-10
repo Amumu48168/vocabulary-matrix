@@ -49,6 +49,9 @@
       词汇来源定位 · 不覆盖正常阅读进度
       <button type="button" class="v1-text-button" @click="switchToNormalReading">切换为正常阅读</button>
     </div>
+    <div v-if="homeEntry" class="v1-reader-banner">
+      首页最近文档入口 · 从开头阅读，不覆盖已保存进度
+    </div>
     <div v-if="readonly" class="v1-reader-banner readonly">回收站只读预览：原文/候选状态可查看，编辑、手选、审核、笔记和书签写入均被禁止。</div>
     <div v-if="pdfControlsVisible" class="v1-reader-pdfbar">
       <span>{{ currentPage + 1 }} / {{ doc.pages.length }}</span>
@@ -232,6 +235,8 @@ const documentId = computed(() => String(route.params.documentId ?? ''))
 const doc = computed(() => store.getDocument(documentId.value, true))
 const readonly = computed(() => Boolean(doc.value?.deletedAt) || route.query.preview === '1')
 const sourceMode = ref(route.query.source === '1')
+const homeEntry = ref(route.query.from === 'home')
+const homeUserActive = ref(false)
 const focusMode = ref(false)
 const leftOpen = ref(true)
 const leftTab = ref<'outline' | 'bookmarks' | 'thumbs'>('outline')
@@ -399,9 +404,11 @@ function jumpPage(): void {
   jumpToPage(index)
 }
 
+let initialScrollSettled = false
+
 function onScroll(): void {
   const container = readerScroll.value
-  if (!container || !doc.value) return
+  if (!container || !doc.value || !initialScrollSettled) return
   const children = [...container.querySelectorAll<HTMLElement>('.v1-read-page')]
   let nearest = 0
   let best = Number.POSITIVE_INFINITY
@@ -416,14 +423,20 @@ function onScroll(): void {
     currentPage.value = nearest
     pageInput.value = nearest + 1
   }
-  if (!readonly.value && !sourceMode.value) {
+  if (!readonly.value && !sourceMode.value && (!homeEntry.value || homeUserActive.value)) {
     if (saveTimer) clearTimeout(saveTimer)
     saveTimer = setTimeout(() => saveProgress(), 400)
   }
 }
 
+function markHomeUserActive(): void {
+  if (homeEntry.value) homeUserActive.value = true
+}
+
 function saveProgress(): void {
   if (!doc.value || readonly.value || sourceMode.value) return
+  // 首页最近文档进入只改变本次阅读起点；未实际交互前不覆盖原保存进度。
+  if (homeEntry.value && !homeUserActive.value) return
   store.updateReadingPosition(doc.value.id, {
     pageIndex: currentPage.value,
     textOffset: 0,
@@ -614,7 +627,9 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
     event.returnValue = ''
     return
   }
-  if (!readonly.value) store.updateReadingPosition(doc.value?.id ?? '', { pageIndex: currentPage.value, scrollTop: 0 })
+  if (!readonly.value && (!homeEntry.value || homeUserActive.value)) {
+    store.updateReadingPosition(doc.value?.id ?? '', { pageIndex: currentPage.value, scrollTop: 0 })
+  }
 }
 
 onBeforeRouteLeave(async () => {
@@ -645,7 +660,9 @@ onMounted(() => {
   const queryOffset = Number(route.query.offset ?? -1)
   const queryOccurrence = typeof route.query.occurrence === 'string' ? route.query.occurrence : ''
   const queryCandidate = typeof route.query.candidate === 'string' ? route.query.candidate : ''
-  if (queryPage >= 0) {
+  if (homeEntry.value) {
+    currentPage.value = 0
+  } else if (queryPage >= 0) {
     currentPage.value = Math.max(0, Math.min(doc.value.pages.length - 1, queryPage))
   } else {
     currentPage.value = Math.max(0, Math.min(doc.value.pages.length - 1, doc.value.readingPosition.pageIndex))
@@ -671,14 +688,23 @@ onMounted(() => {
   nextTick(() => {
     if (sourceOffset >= 0) {
       jumpToOffset(currentPage.value, sourceOffset)
+    } else if (!sourceMode.value && !readonly.value && !homeEntry.value && currentDoc.readingPosition.scrollTop > 0) {
+      // 普通文档库入口：直接恢复真实滚动位置，避免平滑滚动与首屏 onScroll 竞态把页码重置。
+      if (readerScroll.value) readerScroll.value.scrollTop = currentDoc.readingPosition.scrollTop
     } else {
-      scrollToPage(currentPage.value)
-    }
-    if (!sourceMode.value && !readonly.value && readerScroll.value && currentDoc.readingPosition.scrollTop) {
-      readerScroll.value.scrollTop = currentDoc.readingPosition.scrollTop
-      requestAnimationFrame(() => onScroll())
+      const page = readerScroll.value?.querySelector(`[data-page-index="${currentPage.value}"]`) as HTMLElement | null
+      if (page) page.scrollIntoView({ block: 'start' })
+      else scrollToPage(currentPage.value)
     }
     document.addEventListener('selectionchange', onSelectionChange)
+    if (homeEntry.value && readerScroll.value) {
+      readerScroll.value.addEventListener('pointerdown', markHomeUserActive)
+      readerScroll.value.addEventListener('wheel', markHomeUserActive, { passive: true })
+      readerScroll.value.addEventListener('keydown', markHomeUserActive)
+    }
+    window.setTimeout(() => {
+      initialScrollSettled = true
+    }, 360)
   })
   window.addEventListener('beforeunload', onBeforeUnload)
   if (sourceMode.value) ElMessage.info('已定位来源；显式切换正常阅读后才开始保存进度')
@@ -686,6 +712,9 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('selectionchange', onSelectionChange)
+  readerScroll.value?.removeEventListener('pointerdown', markHomeUserActive)
+  readerScroll.value?.removeEventListener('wheel', markHomeUserActive)
+  readerScroll.value?.removeEventListener('keydown', markHomeUserActive)
   window.removeEventListener('beforeunload', onBeforeUnload)
   if (noteTimer) clearTimeout(noteTimer)
   if (saveTimer) clearTimeout(saveTimer)

@@ -172,6 +172,8 @@ export interface V1Notebook {
   wordOrder: string[]
   createdAt: string
   updatedAt: string
+  /** 最近一次实际进入有效详情页的时间；改名/任务不更新。 */
+  lastVisitedAt?: string | null
   deletedAt: string | null
 }
 
