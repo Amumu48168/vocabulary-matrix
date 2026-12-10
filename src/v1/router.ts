@@ -1,0 +1,76 @@
+import type { RouteRecordRaw } from 'vue-router'
+
+/**
+ * V1 / D1 原型路由。
+ *
+ * 使用 /v1 命名空间，保留 V0.9 的原始路由和默认入口不动。
+ * 非 D1 页面只提供明确的占位页，不提前实现 D2–D6。
+ */
+export const v1Routes: RouteRecordRaw = {
+  path: '/v1',
+  component: () => import('@/v1/layouts/V1AppShell.vue'),
+  children: [
+    { path: '', redirect: { name: 'v1-vocabulary' } },
+    {
+      path: 'home',
+      name: 'v1-home',
+      component: () => import('@/v1/views/V1PlaceholderView.vue'),
+      meta: { title: '首页' },
+      props: {
+        title: '首页',
+        batch: 'D5',
+        description: '目标、继续学习、统计、熟练度与最近记录将在 D5 深化。',
+      },
+    },
+    {
+      path: 'vocabulary',
+      name: 'v1-vocabulary',
+      component: () => import('@/v1/views/V1VocabularyView.vue'),
+      meta: { title: '个人词库' },
+    },
+    {
+      path: 'notebooks',
+      name: 'v1-notebooks',
+      component: () => import('@/v1/views/V1PlaceholderView.vue'),
+      meta: { title: '笔记本' },
+      props: {
+        title: '笔记本',
+        batch: 'D2',
+        description: '笔记本卡片、详情、关联与最近更新将在 D2 深化。',
+      },
+    },
+    {
+      path: 'learning',
+      name: 'v1-learning',
+      component: () => import('@/v1/views/V1PlaceholderView.vue'),
+      meta: { title: '学习中心' },
+      props: {
+        title: '学习中心',
+        batch: 'D3',
+        description: '学习配置、卡片会话、统计与历史将在 D3 深化。',
+      },
+    },
+    {
+      path: 'documents',
+      name: 'v1-documents',
+      component: () => import('@/v1/views/V1PlaceholderView.vue'),
+      meta: { title: '文档库' },
+      props: {
+        title: '文档库',
+        batch: 'D4',
+        description: '文档列表、导入、阅读与候选审核将在 D4 深化。',
+      },
+    },
+    {
+      path: 'settings',
+      name: 'v1-settings',
+      component: () => import('@/v1/views/V1PlaceholderView.vue'),
+      meta: { title: '系统设置' },
+      props: {
+        title: '系统设置',
+        batch: 'D6',
+        description: '认证、账户安全、设置作用域、数据与任务将在 D6 深化。',
+      },
+    },
+  ],
+}

@@ -1,0 +1,88 @@
+<template>
+  <div class="v1-root" :class="{ 'is-sidebar-collapsed': prefs.sidebarCollapsed }">
+    <V1Sidebar
+      class="v1-sidebar-desktop"
+      :collapsed="prefs.sidebarCollapsed"
+      @navigate="mobileNavOpen = false"
+    />
+
+    <div class="v1-main">
+      <V1Topbar @menu="mobileNavOpen = true" @tasks="taskDrawerOpen = true" />
+      <main id="v1-main-content" class="v1-content" tabindex="-1">
+        <router-view />
+      </main>
+    </div>
+
+    <el-drawer
+      v-model="mobileNavOpen"
+      direction="ltr"
+      size="264px"
+      :with-header="false"
+      class="v1-drawer v1-mobile-nav-drawer"
+    >
+      <V1Sidebar mobile @navigate="mobileNavOpen = false" />
+    </el-drawer>
+
+    <V1TaskDrawer v-model="taskDrawerOpen" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useV1Preferences } from '@/v1/stores/preferences'
+import V1Sidebar from '@/v1/components/shell/V1Sidebar.vue'
+import V1Topbar from '@/v1/components/shell/V1Topbar.vue'
+import V1TaskDrawer from '@/v1/components/shell/V1TaskDrawer.vue'
+
+const prefs = useV1Preferences()
+const mobileNavOpen = ref(false)
+const taskDrawerOpen = ref(false)
+
+const colorSchemeQuery =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)')
+    : null
+let originalDarkClass = false
+
+function applyV1DocumentState(): void {
+  const root = document.documentElement
+  root.setAttribute('data-v1-active', '')
+  root.setAttribute('data-v1-theme', prefs.resolvedTheme)
+  root.setAttribute('data-v1-density', prefs.density)
+  // Element Plus 的内置弹层依赖 dark class；只在 V1 激活期间同步。
+  root.classList.toggle('dark', prefs.resolvedTheme === 'dark')
+}
+
+function syncSystemTheme(): void {
+  prefs.systemPrefersDark = colorSchemeQuery?.matches ?? false
+}
+
+function cleanupV1DocumentState(): void {
+  const root = document.documentElement
+  root.removeAttribute('data-v1-active')
+  root.removeAttribute('data-v1-theme')
+  root.removeAttribute('data-v1-density')
+  root.classList.toggle('dark', originalDarkClass)
+}
+
+onMounted(() => {
+  originalDarkClass = document.documentElement.classList.contains('dark')
+  syncSystemTheme()
+  applyV1DocumentState()
+  colorSchemeQuery?.addEventListener('change', syncSystemTheme)
+})
+
+watch(
+  () => prefs.resolvedTheme,
+  () => applyV1DocumentState(),
+)
+watch(
+  () => prefs.density,
+  () => applyV1DocumentState(),
+)
+
+onBeforeUnmount(() => {
+  colorSchemeQuery?.removeEventListener('change', syncSystemTheme)
+  cleanupV1DocumentState()
+})
+</script>

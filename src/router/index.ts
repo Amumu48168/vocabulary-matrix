@@ -1,7 +1,9 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import AppLayout from '@/layouts/AppLayout.vue'
+import { v1Routes } from '@/v1/router'
 
 const routes: RouteRecordRaw[] = [
+  v1Routes,
   {
     path: '/',
     component: AppLayout,

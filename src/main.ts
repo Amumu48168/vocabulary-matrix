@@ -9,6 +9,7 @@ import App from './App.vue'
 import router from './router'
 import { initTheme } from './composables/useTheme'
 import './styles/index.css'
+import './v1/styles/index.css'
 
 initTheme()
 

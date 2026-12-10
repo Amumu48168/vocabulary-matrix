@@ -10,7 +10,10 @@
     "typecheck": "vue-tsc --noEmit",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "smoke": "node scripts/smoke-test.mjs",
-    "screenshots": "node scripts/capture-screenshots.mjs"
+    "screenshots": "node scripts/capture-screenshots.mjs",
+    "d1:smoke": "node scripts/d1-smoke.mjs",
+    "d1:screenshots": "node scripts/capture-d1-screenshots.mjs",
+    "d1:contrast": "node scripts/d1-contrast.mjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
