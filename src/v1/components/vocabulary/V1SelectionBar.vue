@@ -6,6 +6,7 @@
     </div>
     <div class="v1-selection-actions">
       <button type="button" class="v1-button v1-button--ghost" @click="$emit('clear')">清除选择</button>
+      <button type="button" class="v1-button v1-button--danger-ghost" @click="$emit('delete')">批量删除</button>
       <button type="button" class="v1-button v1-button--primary" @click="$emit('batch')">批量加入笔记本</button>
     </div>
   </div>
@@ -13,5 +14,5 @@
 
 <script setup lang="ts">
 defineProps<{ count: number }>()
-defineEmits<{ clear: []; batch: [] }>()
+defineEmits<{ clear: []; batch: []; delete: [] }>()
 </script>

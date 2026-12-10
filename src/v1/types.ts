@@ -79,6 +79,11 @@ export interface V1Definition {
   source: string
   order: number
   deletedAt: string | null
+  /** 系统原文只能复制后编辑，禁止直接改写。 */
+  isSystem: boolean
+  /** 创建时的来源链快照；系统原文复制时保留原始快照。 */
+  sourceSnapshot: string
+  copiedFromId: string | null
 }
 
 export interface V1Phrase {
@@ -94,6 +99,22 @@ export interface V1Example {
   sentence: string
   translation: string
   definitionId: string | null
+  deletedAt: string | null
+}
+
+export type V1NoteCategory = '用法' | '辨析' | '记忆' | '来源'
+
+export interface V1Note {
+  id: string
+  category: V1NoteCategory
+  content: string
+  deletedAt: string | null
+}
+
+export interface V1Pronunciation {
+  id: string
+  label: string
+  source: string
   deletedAt: string | null
 }
 
@@ -114,11 +135,11 @@ export interface V1Word {
   id: string
   term: string
   partOfSpeech: string
-  pronunciation: string
   definitions: V1Definition[]
   phrases: V1Phrase[]
   examples: V1Example[]
-  note: string
+  notes: V1Note[]
+  pronunciations: V1Pronunciation[]
   sources: V1WordSource[]
   proficiency: V1ProficiencyLevel
   score: number
@@ -147,7 +168,7 @@ export interface V1NotebookWord {
 
 export interface V1ChildItem {
   id: string
-  kind: 'definition' | 'phrase' | 'example'
+  kind: 'definition' | 'phrase' | 'example' | 'note' | 'pronunciation'
   label: string
   detail: string
   deletedAt: string | null

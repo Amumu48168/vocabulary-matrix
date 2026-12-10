@@ -5,9 +5,12 @@ import type {
   V1ChildItem,
   V1Definition,
   V1Example,
+  V1Note,
+  V1NoteCategory,
   V1Notebook,
   V1NotebookWord,
   V1Phrase,
+  V1Pronunciation,
   V1VocabularyRow,
   V1Word,
   V1WordSource,
@@ -60,6 +63,11 @@ function seedWords(): V1Word[] {
             source: '系统释义（模拟）',
             order: 0,
             deletedAt: null,
+            isSystem: true,
+            sourceSnapshot: index % 2 === 0
+              ? '雅思阅读真题 · Passage 2 · P3 段落 4 · 句 2'
+              : 'The Economist · 2026-11 · P7 段落 3 · 句 1',
+            copiedFromId: null,
           },
         ]
       : []
@@ -70,6 +78,9 @@ function seedWords(): V1Word[] {
         source: '手动补充（模拟）',
         order: 1,
         deletedAt: null,
+        isSystem: false,
+        sourceSnapshot: '手动补充（模拟）',
+        copiedFromId: null,
       })
     }
     const sources: V1WordSource[] = row.notebooks.length
@@ -86,8 +97,27 @@ function seedWords(): V1Word[] {
       id: row.id,
       term: row.term,
       partOfSpeech: row.partOfSpeech,
-      pronunciation: `/${row.term}/`,
       definitions,
+      pronunciations: index < 12
+        ? [
+            {
+              id: `v1-pron-${row.id}-1`,
+              label: '模拟英式发音',
+              source: '模拟语音资源（无真实音频）',
+              deletedAt: null,
+            },
+          ]
+        : [],
+      notes: index === 3
+        ? [
+            {
+              id: `v1-note-${row.id}-1`,
+              category: '用法' as V1NoteCategory,
+              content: '模拟笔记：注意该词在学术写作中的常见搭配。',
+              deletedAt: null,
+            },
+          ]
+        : [],
       phrases: row.definition && index < 8
         ? [
             {
@@ -110,7 +140,6 @@ function seedWords(): V1Word[] {
             },
           ]
         : [],
-      note: '',
       sources,
       proficiency: row.proficiency,
       score: row.score,
@@ -130,7 +159,6 @@ function seedWords(): V1Word[] {
       id: 'v1-trash-word-1',
       term: 'obsolete',
       partOfSpeech: 'adj.',
-      pronunciation: '/obsolete/',
       definitions: [
         {
           id: 'v1-def-trash-1',
@@ -138,11 +166,15 @@ function seedWords(): V1Word[] {
           source: '模拟回收站数据',
           order: 0,
           deletedAt: null,
+          isSystem: false,
+          sourceSnapshot: '模拟回收站数据',
+          copiedFromId: null,
         },
       ],
       phrases: [],
       examples: [],
-      note: '',
+      notes: [],
+      pronunciations: [],
       sources: [],
       proficiency: 1,
       score: 24,
@@ -155,11 +187,11 @@ function seedWords(): V1Word[] {
       id: 'v1-trash-word-2',
       term: 'redundant',
       partOfSpeech: 'adj.',
-      pronunciation: '/redundant/',
       definitions: [],
       phrases: [],
       examples: [],
-      note: '',
+      notes: [],
+      pronunciations: [],
       sources: [],
       proficiency: 0,
       score: 12,
@@ -217,6 +249,14 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
 
   function activeExamples(word: V1Word): V1Example[] {
     return word.examples.filter((item) => !item.deletedAt)
+  }
+
+  function activeNotes(word: V1Word): V1Note[] {
+    return word.notes.filter((item) => !item.deletedAt)
+  }
+
+  function activePronunciations(word: V1Word): V1Pronunciation[] {
+    return word.pronunciations.filter((item) => !item.deletedAt)
   }
 
   function activeNotebookRefs(word: V1Word): Array<{ id: string; name: string }> {
@@ -297,7 +337,6 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
       id: `v1-word-local-${Date.now()}`,
       term: input.term.trim(),
       partOfSpeech: input.partOfSpeech.trim() || '—',
-      pronunciation: `/${input.term.trim()}/`,
       definitions: input.definitions
         .map((text, index) => ({
           id: `v1-def-${Date.now()}-${index}`,
@@ -305,11 +344,24 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
           source: '手动添加（模拟）',
           order: index,
           deletedAt: null,
+          isSystem: false,
+          sourceSnapshot: '手动添加（模拟）',
+          copiedFromId: null,
         }))
         .filter((item) => Boolean(item.text)),
       phrases: [],
       examples: [],
-      note: input.note?.trim() ?? '',
+      notes: input.note?.trim()
+        ? [
+            {
+              id: `v1-note-${Date.now()}`,
+              category: '用法' as V1NoteCategory,
+              content: input.note.trim(),
+              deletedAt: null,
+            },
+          ]
+        : [],
+      pronunciations: [],
       sources: [],
       proficiency: 0,
       score: 0,
@@ -337,11 +389,21 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
         source: '合并补充（模拟）',
         order: word.definitions.length,
         deletedAt: null,
+        isSystem: false,
+        sourceSnapshot: '合并补充（模拟）',
+        copiedFromId: null,
       })
       existing.add(value)
     }
     for (const notebookId of input.notebookIds ?? []) addWordToNotebook(wordId, notebookId)
-    if (input.note?.trim()) word.note = [word.note, input.note.trim()].filter(Boolean).join('\n')
+    if (input.note?.trim()) {
+      word.notes.push({
+        id: `v1-note-${Date.now()}`,
+        category: '用法',
+        content: input.note.trim(),
+        deletedAt: null,
+      })
+    }
     bump()
   }
 
@@ -457,18 +519,49 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
       source: '手动添加（模拟）',
       order: word.definitions.length,
       deletedAt: null,
+      isSystem: false,
+      sourceSnapshot: '手动添加（模拟）',
+      copiedFromId: null,
     }
     word.definitions.push(definition)
     bump()
     return definition
   }
 
-  function updateDefinition(wordId: string, definitionId: string, text: string): void {
-    const definition = getWord(wordId)?.definitions.find((item) => item.id === definitionId)
-    if (definition && text.trim()) {
-      definition.text = text.trim()
-      bump()
+  function copyDefinition(wordId: string, definitionId: string, text?: string): V1Definition | undefined {
+    const word = getWord(wordId)
+    const sourceDefinition = word?.definitions.find(
+      (item) => item.id === definitionId && !item.deletedAt,
+    )
+    if (!word || !sourceDefinition) return undefined
+    const definition: V1Definition = {
+      id: `v1-def-copy-${Date.now()}`,
+      text: text?.trim() || sourceDefinition.text,
+      source: '复制自系统释义（模拟）',
+      order: word.definitions.length,
+      deletedAt: null,
+      isSystem: false,
+      sourceSnapshot: sourceDefinition.sourceSnapshot,
+      copiedFromId: sourceDefinition.id,
     }
+    word.definitions.push(definition)
+    bump()
+    return definition
+  }
+
+  function updateDefinition(
+    wordId: string,
+    definitionId: string,
+    text: string,
+  ): { result: 'updated' | 'protected' | 'missing' } {
+    const definition = getWord(wordId)?.definitions.find((item) => item.id === definitionId)
+    if (!definition) return { result: 'missing' }
+    if (definition.isSystem) return { result: 'protected' }
+    if (!text.trim()) return { result: 'missing' }
+    definition.text = text.trim()
+    definition.source = '手动编辑（模拟）'
+    bump()
+    return { result: 'updated' }
   }
 
   function reorderDefinition(wordId: string, definitionId: string, direction: -1 | 1): void {
@@ -532,6 +625,22 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     bump()
   }
 
+  function updatePhrase(wordId: string, phraseId: string, phrase: string, meaning: string): void {
+    const item = getWord(wordId)?.phrases.find((candidate) => candidate.id === phraseId)
+    if (!item || !phrase.trim()) return
+    item.phrase = phrase.trim()
+    item.meaning = meaning.trim()
+    bump()
+  }
+
+  function updateExample(wordId: string, exampleId: string, sentence: string, translation: string): void {
+    const item = getWord(wordId)?.examples.find((candidate) => candidate.id === exampleId)
+    if (!item || !sentence.trim()) return
+    item.sentence = sentence.trim()
+    item.translation = translation.trim()
+    bump()
+  }
+
   function softDeletePhrase(wordId: string, phraseId: string): void {
     const phrase = getWord(wordId)?.phrases.find((item) => item.id === phraseId)
     if (phrase) phrase.deletedAt = nowIso()
@@ -544,12 +653,73 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     bump()
   }
 
+  function addNote(wordId: string, category: V1NoteCategory, content: string): V1Note | undefined {
+    const word = getWord(wordId)
+    if (!word || !content.trim()) return undefined
+    const note: V1Note = {
+      id: `v1-note-local-${Date.now()}`,
+      category,
+      content: content.trim(),
+      deletedAt: null,
+    }
+    word.notes.push(note)
+    bump()
+    return note
+  }
+
+  function updateNoteItem(wordId: string, noteId: string, category: V1NoteCategory, content: string): void {
+    const note = getWord(wordId)?.notes.find((item) => item.id === noteId)
+    if (!note || !content.trim()) return
+    note.category = category
+    note.content = content.trim()
+    bump()
+  }
+
+  function softDeleteNote(wordId: string, noteId: string): void {
+    const note = getWord(wordId)?.notes.find((item) => item.id === noteId)
+    if (note) note.deletedAt = nowIso()
+    bump()
+  }
+
+  function addPronunciation(wordId: string, label: string): V1Pronunciation | undefined {
+    const word = getWord(wordId)
+    if (!word || !label.trim()) return undefined
+    const pronunciation: V1Pronunciation = {
+      id: `v1-pron-local-${Date.now()}`,
+      label: label.trim(),
+      source: '模拟语音资源（无真实音频）',
+      deletedAt: null,
+    }
+    word.pronunciations.push(pronunciation)
+    bump()
+    return pronunciation
+  }
+
+  function softDeletePronunciation(wordId: string, pronunciationId: string): void {
+    const item = getWord(wordId)?.pronunciations.find((candidate) => candidate.id === pronunciationId)
+    if (item) item.deletedAt = nowIso()
+    bump()
+  }
+
   function restoreChild(wordId: string, kind: V1ChildItem['kind'], childId: string): void {
     const word = getWord(wordId)
     if (!word || word.deletedAt) return
-    const collection = kind === 'definition' ? word.definitions : kind === 'phrase' ? word.phrases : word.examples
-    const child = collection.find((item) => item.id === childId)
-    if (child) child.deletedAt = null
+    if (kind === 'definition') {
+      const child = word.definitions.find((item) => item.id === childId)
+      if (child) child.deletedAt = null
+    } else if (kind === 'phrase') {
+      const child = word.phrases.find((item) => item.id === childId)
+      if (child) child.deletedAt = null
+    } else if (kind === 'example') {
+      const child = word.examples.find((item) => item.id === childId)
+      if (child) child.deletedAt = null
+    } else if (kind === 'note') {
+      const child = word.notes.find((item) => item.id === childId)
+      if (child) child.deletedAt = null
+    } else {
+      const child = word.pronunciations.find((item) => item.id === childId)
+      if (child) child.deletedAt = null
+    }
     bump()
   }
 
@@ -559,15 +729,9 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     if (kind === 'definition') word.definitions = word.definitions.filter((item) => item.id !== childId)
     if (kind === 'phrase') word.phrases = word.phrases.filter((item) => item.id !== childId)
     if (kind === 'example') word.examples = word.examples.filter((item) => item.id !== childId)
+    if (kind === 'note') word.notes = word.notes.filter((item) => item.id !== childId)
+    if (kind === 'pronunciation') word.pronunciations = word.pronunciations.filter((item) => item.id !== childId)
     bump()
-  }
-
-  function updateNote(wordId: string, note: string): void {
-    const word = getWord(wordId)
-    if (word) {
-      word.note = note
-      bump()
-    }
   }
 
   function childTrash(wordId: string): V1ChildItem[] {
@@ -578,7 +742,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
         id: item.id,
         kind: 'definition' as const,
         label: item.text,
-        detail: item.source,
+        detail: item.isSystem ? '系统释义原文' : item.source,
         deletedAt: item.deletedAt,
         parentId: word.id,
       })),
@@ -595,6 +759,22 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
         kind: 'example' as const,
         label: item.sentence,
         detail: item.translation,
+        deletedAt: item.deletedAt,
+        parentId: word.id,
+      })),
+      ...word.notes.filter((item) => item.deletedAt).map((item) => ({
+        id: item.id,
+        kind: 'note' as const,
+        label: `[${item.category}] ${item.content}`,
+        detail: '模拟笔记',
+        deletedAt: item.deletedAt,
+        parentId: word.id,
+      })),
+      ...word.pronunciations.filter((item) => item.deletedAt).map((item) => ({
+        id: item.id,
+        kind: 'pronunciation' as const,
+        label: item.label,
+        detail: item.source,
         deletedAt: item.deletedAt,
         parentId: word.id,
       })),
@@ -615,6 +795,8 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     activeDefinitions,
     activePhrases,
     activeExamples,
+    activeNotes,
+    activePronunciations,
     activeNotebookRefs,
     toRow,
     findActiveByTerm,
@@ -635,18 +817,25 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     removeWordFromNotebook,
     moveNotebookWord,
     addDefinition,
+    copyDefinition,
     updateDefinition,
     reorderDefinition,
     softDeleteDefinition,
     restoreDefinition,
     permanentDeleteDefinition,
     addPhrase,
+    updatePhrase,
     addExample,
+    updateExample,
     softDeletePhrase,
     softDeleteExample,
+    addNote,
+    updateNoteItem,
+    softDeleteNote,
+    addPronunciation,
+    softDeletePronunciation,
     restoreChild,
     permanentDeleteChild,
-    updateNote,
     childTrash,
   }
 })

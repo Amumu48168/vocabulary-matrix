@@ -138,6 +138,13 @@ async function main() {
       return true
     })()`)
   }
+  async function selectRows(count) {
+    return evaluate(`(() => {
+      const boxes = [...document.querySelectorAll('.v1-table tbody tr .v1-checkbox')].slice(0, ${count})
+      boxes.forEach((box) => box.click())
+      return boxes.length
+    })()`)
+  }
 
   await viewport(1440, 900, false)
   await navigate('/v1/vocabulary')
@@ -202,6 +209,63 @@ async function main() {
   })()`)
   await sleep(500)
   await shot('d2-conflict.png')
+
+  // 系统释义复制编辑：原始快照可见，原系统条目只读。
+  await navigate('/v1/vocabulary')
+  await openWord('ambiguous')
+  await sleep(500)
+  await clickByText('复制编辑', '.v1-definition-item button')
+  await sleep(300)
+  await shot('d2-definition-protection.png')
+  await clickVisibleText('取消')
+  await click('button[aria-label="关闭词汇详情"]')
+  await sleep(250)
+
+  // 分类笔记与发音管理。
+  await navigate('/v1/vocabulary')
+  await openWord('adequate')
+  await sleep(450)
+  await evaluate(`document.querySelector('[data-section="notes"]')?.scrollIntoView({ block: 'center' })`)
+  await sleep(350)
+  await shot('d2-notes-pronunciation.png')
+  await click('button[aria-label="关闭词汇详情"]')
+  await sleep(250)
+
+  // 批量加入：确认前与冻结 ID/目标后的实际结果。
+  await navigate('/v1/vocabulary')
+  await selectRows(3)
+  await sleep(300)
+  await clickByText('批量加入笔记本', '.v1-selection-bar button')
+  await sleep(300)
+  await shot('d2-batch-configure.png')
+  await clickVisibleText('确认并开始')
+  await sleep(750)
+  await shot('d2-batch-result.png')
+  await clickVisibleText('关闭')
+  await sleep(250)
+  await clickByText('清除选择', '.v1-selection-bar button')
+  await sleep(250)
+
+  // 批量删除：确认与逐项结果。
+  await selectRows(2)
+  await sleep(300)
+  await clickByText('批量删除', '.v1-selection-bar button')
+  await sleep(300)
+  await shot('d2-batch-delete-confirm.png')
+  await clickVisibleText('确认批量删除')
+  await sleep(650)
+  await shot('d2-batch-delete-result.png')
+  await clickVisibleText('关闭')
+  await sleep(250)
+
+  // 回收站独立失败态与重试入口。
+  await navigate('/v1/vocabulary/trash')
+  await sleep(500)
+  await click('details.v1-trash-debug summary')
+  await sleep(150)
+  await clickByText('模拟加载失败', 'button')
+  await sleep(500)
+  await shot('d2-trash-retry.png')
 
   console.log('done ->', OUT_DIR)
   client.close()

@@ -67,7 +67,13 @@
       </details>
     </div>
 
-    <V1SelectionBar v-if="selectedCount > 0" :count="selectedCount" @clear="clearSelection" @batch="openBatchDialog" />
+    <V1SelectionBar
+      v-if="selectedCount > 0"
+      :count="selectedCount"
+      @clear="clearSelection"
+      @batch="openBatchDialog"
+      @delete="openBatchDelete"
+    />
 
     <div class="v1-vocabulary-body">
       <V1StatusState v-if="loading" type="loading" title="正在加载模拟词库" />
@@ -112,21 +118,29 @@
     <V1AddWordDialog v-model="addDialogOpen" @saved="handleWordSaved" />
     <V1WordDetailDrawer v-model="drawerOpen" :word-id="activeWordId" @changed="handleWordChanged" />
 
-    <el-dialog v-model="batchDialogOpen" title="批量加入笔记本 · 模拟结果" width="640px" :close-on-click-modal="false" class="v1-dialog">
-      <label class="v1-form-row v1-batch-target">
-        <span>目标笔记本</span>
-        <select v-model="batchTargetNotebook">
-          <option v-for="notebook in store.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
-        </select>
-      </label>
-      <div v-if="batchLoading" class="v1-batch-loading">正在模拟处理 5 条记录…</div>
+    <el-dialog v-model="batchDialogOpen" title="批量加入笔记本" width="660px" :close-on-click-modal="false" class="v1-dialog">
+      <template v-if="batchStage === 'configure'">
+        <p class="v1-dialog-hint">已选择 {{ batchConfiguredCount }} 项。开始后 ID 集合与目标笔记本会冻结。</p>
+        <label class="v1-form-row v1-batch-target">
+          <span>目标笔记本</span>
+          <select v-model="batchTargetNotebook">
+            <option v-for="notebook in store.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
+          </select>
+        </label>
+        <label class="v1-inline-check">
+          <input v-model="batchSimulateInvalidTarget" type="checkbox" />
+          模拟目标失效（仅测试：不写入任何关系）
+        </label>
+        <p class="v1-dialog-hint">重复关联会跳过；失效项不会写入；成功项立即写入共享模拟 store。</p>
+      </template>
+      <div v-else-if="batchStage === 'running'" class="v1-batch-loading">正在逐项核对模拟 store…</div>
       <template v-else-if="batchResult">
         <div class="v1-batch-counts">
           <span class="success">成功 {{ batchResult.success }}</span>
           <span class="failure">失败 {{ batchResult.failure }}</span>
           <span class="skipped">跳过 {{ batchResult.skipped }}</span>
         </div>
-        <p class="v1-dialog-hint">D2 仍为模拟结果；成功后关系变化不会伪造为真实后端写入。</p>
+        <p class="v1-dialog-hint">目标：{{ batchFrozenTargetName }} · 冻结 ID {{ batchFrozenIds.length }} 项；成功项不回滚。</p>
         <ul class="v1-batch-list">
           <li v-for="item in batchResult.items" :key="item.id">
             <span>{{ item.term }}</span>
@@ -136,9 +150,38 @@
         </ul>
       </template>
       <template #footer>
-        <button type="button" class="v1-button v1-button--ghost" @click="batchDialogOpen = false">关闭</button>
-        <button v-if="batchResult && batchResult.failure > 0" type="button" class="v1-button v1-button--primary" @click="retryBatch">
+        <button v-if="batchStage === 'configure'" type="button" class="v1-button v1-button--ghost" @click="batchDialogOpen = false">取消</button>
+        <button v-if="batchStage === 'configure'" type="button" class="v1-button v1-button--primary" @click="startBatch">确认并开始</button>
+        <button v-if="batchStage === 'result'" type="button" class="v1-button v1-button--ghost" @click="batchDialogOpen = false">关闭</button>
+        <button v-if="batchStage === 'result' && (batchResult?.failure ?? 0) > 0" type="button" class="v1-button v1-button--primary" @click="retryBatch">
           仅重试失败项
+        </button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="batchDeleteDialogOpen" title="批量删除词汇" width="600px" :close-on-click-modal="false" class="v1-dialog">
+      <template v-if="batchDeleteStage === 'confirm'">
+        <p class="v1-dialog-hint">将把已选择的 {{ batchDeleteIds.length }} 条词汇移入词汇回收站。</p>
+        <p class="v1-dialog-hint">词汇与笔记本的历史关联会保留；回收站恢复后按原有有效关系重新计数。</p>
+      </template>
+      <template v-else-if="batchDeleteResult">
+        <div class="v1-batch-counts">
+          <span class="success">已移入回收站 {{ batchDeleteResult.success }}</span>
+          <span class="failure">失败 {{ batchDeleteResult.failure }}</span>
+        </div>
+        <ul class="v1-batch-list">
+          <li v-for="item in batchDeleteResult.items" :key="item.id">
+            <span>{{ item.term }}</span>
+            <span :class="`v1-batch-status ${item.status}`">{{ statusLabel(item.status) }}</span>
+            <span class="v1-batch-reason">{{ item.reason }}</span>
+          </li>
+        </ul>
+      </template>
+      <template #footer>
+        <button v-if="batchDeleteStage === 'confirm'" type="button" class="v1-button v1-button--ghost" @click="batchDeleteDialogOpen = false">取消</button>
+        <button v-else type="button" class="v1-button v1-button--ghost" @click="batchDeleteDialogOpen = false">关闭</button>
+        <button v-if="batchDeleteStage === 'confirm'" type="button" class="v1-button v1-button--danger-ghost" @click="confirmBatchDelete">
+          确认批量删除
         </button>
       </template>
     </el-dialog>
@@ -151,10 +194,10 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import { V1_PROFICIENCY_META } from '@/v1/proficiency'
-import { simulateBatchAdd } from '@/v1/services/vocabularyService'
 import { V1_PART_OF_SPEECH_OPTIONS } from '@/v1/data/vocabulary.mock'
 import { useV1LibraryStore } from '@/v1/stores/library'
 import type {
+  V1BatchItemResult,
   V1BatchItemStatus,
   V1BatchResult,
   V1DemoScenario,
@@ -192,9 +235,20 @@ const addDialogOpen = ref(false)
 const drawerOpen = ref(false)
 const activeWordId = ref('')
 const batchDialogOpen = ref(false)
-const batchLoading = ref(false)
+const batchStage = ref<'configure' | 'running' | 'result'>('configure')
+const batchConfiguredCount = ref(0)
+const batchFrozenIds = ref<string[]>([])
+const batchFrozenTarget = ref('')
+const batchFrozenTargetName = ref('')
+const batchFrozenInvalidTarget = ref(false)
+const batchSimulateInvalidTarget = ref(false)
 const batchResult = ref<V1BatchResult | null>(null)
 const batchTargetNotebook = ref(store.activeNotebooks[0]?.id ?? '')
+const batchDeleteDialogOpen = ref(false)
+const batchDeleteStage = ref<'confirm' | 'result'>('confirm')
+const batchDeleteIds = ref<string[]>([])
+const batchDeleteTerms = ref<Array<{ id: string; term: string }>>([])
+const batchDeleteResult = ref<V1BatchResult | null>(null)
 const posOptions = V1_PART_OF_SPEECH_OPTIONS
 const pageCount = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 let loadToken = 0
@@ -328,39 +382,102 @@ function selectFiveForDemo(): void {
 
 function openBatchDialog(): void {
   batchDialogOpen.value = true
+  batchStage.value = 'configure'
+  batchConfiguredCount.value = selectedMap.value.size
+  batchFrozenIds.value = []
+  batchFrozenTarget.value = ''
+  batchFrozenTargetName.value = ''
+  batchFrozenInvalidTarget.value = false
+  batchSimulateInvalidTarget.value = false
   batchResult.value = null
-  batchLoading.value = true
   if (!store.activeNotebooks.some((notebook) => notebook.id === batchTargetNotebook.value)) {
     batchTargetNotebook.value = store.activeNotebooks[0]?.id ?? ''
   }
-  simulateBatchAdd([...selectedMap.value.values()], false)
-    .then((value) => {
-      // 仅为模拟成功的记录落共享关系；失败/跳过保持未写入。
-      if (batchTargetNotebook.value) {
-        for (const item of value.items.filter((entry) => entry.status === 'success')) {
-          store.addWordToNotebook(item.id, batchTargetNotebook.value)
-        }
-      }
-      batchResult.value = value
-    })
-    .finally(() => {
-      batchLoading.value = false
-    })
+}
+
+function describeTarget(notebookId: string): string {
+  const notebook = store.getNotebook(notebookId)
+  return notebook?.name ?? '未知笔记本'
+}
+
+function evaluateBatchItem(id: string, target: string, targetInvalid: boolean): V1BatchItemResult {
+  const word = store.getWord(id)
+  const term = word?.term ?? id
+  if (!word || word.deletedAt) {
+    return { id, term, status: 'failure', reason: '词汇已失效，未写入' }
+  }
+  if (targetInvalid || !store.getNotebook(target) || store.getNotebook(target)?.deletedAt) {
+    return { id, term, status: 'failure', reason: '目标笔记本已失效，未写入' }
+  }
+  const outcome = store.addWordToNotebook(id, target)
+  if (outcome.result === 'added') {
+    return { id, term, status: 'success', reason: '已写入模拟关联' }
+  }
+  return { id, term, status: 'skipped', reason: '已存在关联，跳过重复写入' }
+}
+
+function summarizeItems(items: V1BatchItemResult[]): V1BatchResult {
+  return {
+    items,
+    success: items.filter((item) => item.status === 'success').length,
+    failure: items.filter((item) => item.status === 'failure').length,
+    skipped: items.filter((item) => item.status === 'skipped').length,
+  }
+}
+
+async function startBatch(): Promise<void> {
+  // 确认时才冻结选择集合与目标；之后选择变化不影响本次操作。
+  batchFrozenIds.value = [...selectedMap.value.keys()]
+  batchFrozenTarget.value = batchTargetNotebook.value
+  batchFrozenTargetName.value = describeTarget(batchTargetNotebook.value)
+  batchFrozenInvalidTarget.value = batchSimulateInvalidTarget.value
+  batchStage.value = 'running'
+  await new Promise((resolve) => window.setTimeout(resolve, 300))
+  const items = batchFrozenIds.value.map((id) =>
+    evaluateBatchItem(id, batchFrozenTarget.value, batchFrozenInvalidTarget.value),
+  )
+  batchResult.value = summarizeItems(items)
+  batchStage.value = 'result'
 }
 
 function retryBatch(): void {
   if (!batchResult.value) return
-  const failed = new Map(batchResult.value.items.filter((item) => item.status === 'failure').map((item) => [item.id, item]))
-  if (batchTargetNotebook.value) {
-    for (const id of failed.keys()) store.addWordToNotebook(id, batchTargetNotebook.value)
-  }
-  const items = batchResult.value.items.map((item) => (failed.has(item.id) ? { ...item, status: 'success' as const, reason: '模拟重试成功' } : item))
-  batchResult.value = {
-    items,
-    success: items.filter((item) => item.status === 'success').length,
-    failure: 0,
-    skipped: items.filter((item) => item.status === 'skipped').length,
-  }
+  const priorItems = batchResult.value.items
+  const retried = new Map(
+    priorItems
+      .filter((item) => item.status === 'failure')
+      .map((item) => [
+        item.id,
+        evaluateBatchItem(item.id, batchFrozenTarget.value, batchFrozenInvalidTarget.value),
+      ]),
+  )
+  const items = priorItems.map((item) => retried.get(item.id) ?? item)
+  batchResult.value = summarizeItems(items)
+}
+
+function openBatchDelete(): void {
+  if (!selectedMap.value.size) return
+  batchDeleteIds.value = [...selectedMap.value.keys()]
+  batchDeleteTerms.value = [...selectedMap.value.values()].map((row) => ({ id: row.id, term: row.term }))
+  batchDeleteStage.value = 'confirm'
+  batchDeleteResult.value = null
+  batchDeleteDialogOpen.value = true
+}
+
+async function confirmBatchDelete(): Promise<void> {
+  const items: V1BatchItemResult[] = batchDeleteIds.value.map((id) => {
+    const word = store.getWord(id)
+    const term = batchDeleteTerms.value.find((item) => item.id === id)?.term ?? word?.term ?? id
+    if (!word || word.deletedAt) {
+      return { id, term, status: 'failure', reason: '词汇已失效，未删除' }
+    }
+    store.softDeleteWord(id)
+    return { id, term, status: 'success', reason: '已移入词汇回收站' }
+  })
+  batchDeleteResult.value = summarizeItems(items)
+  batchDeleteStage.value = 'result'
+  selectedMap.value = new Map()
+  await loadPage()
 }
 
 function statusLabel(status: V1BatchItemStatus): string {

@@ -404,17 +404,19 @@ async function main() {
   const selectionBeforeBatch = await evaluate(`document.querySelector('.v1-selection-copy strong')?.textContent ?? ''`)
   record('D1-AC-07 批量演示前选中 5 条', selectionBeforeBatch.includes('5'), selectionBeforeBatch)
   await evaluate(`document.querySelector('.v1-selection-bar .v1-button--primary')?.click()`)
-  await sleep(1300)
+  await sleep(300)
+  const batchConfigure = await evaluate(`document.body.innerText.includes('开始后 ID 集合与目标笔记本会冻结')`)
+  record('D1-AC-07 批量先确认目标与冻结提示', batchConfigure)
+  await clickByText('确认并开始', '.el-dialog__footer button')
+  await sleep(1000)
   const batchCounts = await evaluate(`document.querySelector('.v1-batch-counts')?.textContent.replace(/\\s+/g, ' ')`)
   record(
-    'D1-AC-07 批量 3 成功 / 1 失败 / 1 跳过',
-    String(batchCounts).includes('成功 3') && String(batchCounts).includes('失败 1') && String(batchCounts).includes('跳过 1'),
+    'D1-AC-07 批量实际结果计入重复跳过',
+    String(batchCounts).includes('成功 3') && String(batchCounts).includes('失败 0') && String(batchCounts).includes('跳过 2'),
     String(batchCounts),
   )
-  await clickByText('仅重试失败项', 'button')
-  await sleep(1000)
-  const retryCounts = await evaluate(`document.querySelector('.v1-batch-counts')?.textContent.replace(/\\s+/g, ' ')`)
-  record('D1-AC-07 仅重试失败项', String(retryCounts).includes('成功 4') && String(retryCounts).includes('失败 0') && String(retryCounts).includes('跳过 1'), String(retryCounts))
+  const retryVisible = await evaluate(`[...document.querySelectorAll('.el-dialog__footer button')].some((node) => node.textContent.includes('仅重试失败项') && node.offsetParent !== null)`)
+  record('D1-AC-07 无失败时不显示失败重试', !retryVisible)
   await clickByText('关闭', '.el-dialog__footer button')
   await sleep(300)
 

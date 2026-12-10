@@ -12,7 +12,7 @@ Vocabulary Matrix V1.0，当前处于 M2-D2 前端原型阶段。
 - 笔记本：`/v1/notebooks`
 - V0.9 入口：`/home`
 
-D1 已获产品负责人有条件通过；D2 合并首批 D1 遗留修复，继续使用 D1 设计体系。
+D1 已获产品负责人有条件通过；D2 合并首批 D1 遗留修复，继续使用 D1 设计体系。D2 已按 Issue #2 定向审查意见完成系统释义保护、批量一致性、批量删除、子内容完整化与回收站失败/重试修复，等待最终验收。
 
 ## 产品边界
 
@@ -41,6 +41,10 @@ D1 已获产品负责人有条件通过；D2 合并首批 D1 遗留修复，继�
 - 支持已有词汇合并、软删除优先提示恢复、恢复冲突阻止。
 - 支持笔记本同名、颜色/线框图标、最近更新排序、多笔记本关系。
 - 支持模拟保存失败、版本冲突、查询失败、部分成功及仅失败项重试。
+- 系统释义原文只读，复制编辑生成手动新条目；分类笔记和模拟发音条目支持软删除/恢复。
+- 批量加入先确认目标并冻结选择/目标；按实际模拟 store 结果计数，重复关联跳过。
+- 批量删除先确认，逐项软删除并保留历史关联。
+- 回收站支持独立加载失败/重试及批量恢复、批量永久删除。
 - 不声称完成真实版本控制、真实持久化或真实学习队列。
 
 ## 验证
@@ -52,6 +56,7 @@ npm run typecheck
 npm run build
 npm run d1:smoke
 npm run d2:smoke
+npm run d2:review
 npm run d1:contrast
 node scripts/smoke-test.mjs
 ```
@@ -88,8 +93,9 @@ node scripts/smoke-test.mjs
 
 ## 当前验证基线
 
-- D1 冒烟：`scripts/d1-smoke.mjs`（37 项）
+- D1 冒烟：`scripts/d1-smoke.mjs`（38 项）
 - D2 冒烟：`scripts/d2-smoke.mjs`（42 项）
+- D2 定向复核：`scripts/d2-review-smoke.mjs`（28 项）
 - 对比度：`scripts/d1-contrast.mjs`（19 项静态色值）
 - V0.9 回归：`scripts/smoke-test.mjs`
 - D2 截图：`docs/v1/screenshots/d2/`
