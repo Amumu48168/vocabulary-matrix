@@ -98,7 +98,7 @@ const navItems = [
 ]
 
 function isActive(path: string): boolean {
-  return route.path === path || route.path.startsWith(`${path}/`)
+  return route.path === path || route.path.startsWith(`${path}/`) || (path === '/v1/settings' && route.path.startsWith('/v1/data/'))
 }
 
 function handleNavigate(): void {
