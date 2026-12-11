@@ -57,8 +57,8 @@
               </span>
             </button>
             <div v-show="expandedDefinitionId === definition.id" class="v1-definition-body">
-              <p>词性：{{ definition.partOfSpeech ?? (definition.partOfSpeech === undefined ? "历史词级记录，未分配" : "未填写") }}</p>
-              <p>{{ definition.text }}</p>
+              <span class="v1-definition-pos">词性：{{ definition.partOfSpeech ?? (definition.partOfSpeech === undefined ? "历史词级记录，未分配" : "未填写") }}</span>
+              <p class="v1-definition-text">{{ definition.text }}</p>
               <span class="v1-definition-source">
                 {{ definition.source }}<template v-if="definition.sourceSnapshot"> · 来源快照：{{ definition.sourceSnapshot }}</template>
               </span>
