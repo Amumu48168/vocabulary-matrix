@@ -108,3 +108,5 @@
 {"tables":56,"operations":218,"paths":185,"schemas":143,"refs":2787,"pending":94}；JSON回读前机械检查本地ref、operationId、路径/参数/security引用、required、56表与ERD名称通过；新增3操作：setLearningSessionAutoPlay、getOwnedDeletionStatus、getOwnedDeletionBatch。此为结构核查，不是独立OpenAPI validator、DDL或真实接口测试。原215操作为历史R0。
 
 R1最终结构统计 {"tables":56,"operations":218,"paths":185,"schemas":144,"refs":2771,"pending":94}。两轮机械检查通过；局部Draft202012Validator手工转录8个Schema和27样例通过，非整份OAS验证。见M3-10-R1-VALIDATION.md。
+
+R2机械核查：218操作/185路径/144Schema/2771引用/94待域审。R1完整远端文件以官方OAI 2022-10-07外层Schema自编评估器检查0错误，5个破坏样例拒绝；非独立完整标准validator，内部Schema/format未验证。R2待Harness锁SHA独立校验，详M3-10-R2-DECISION-PACK.md。
