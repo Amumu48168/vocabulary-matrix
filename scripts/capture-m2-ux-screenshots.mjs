@@ -67,7 +67,11 @@ const inspectGeometry = function inspectA514Geometry(name) {
   const result={name,path:location.pathname,query:location.search,viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,theme:document.documentElement.getAttribute('data-v1-theme'),pageOverflow:document.documentElement.scrollWidth-innerWidth,bodyBackground:getComputedStyle(document.body).backgroundImage,regions:{}};
   for (const [key, selector] of Object.entries({sidebar:'.v1-sidebar-desktop',topbar:'.v1-topbar',main:'.v1-content',auth:'.v1-auth-card',settingsNav:'.v1-settings-nav',settingsContent:'.v1-settings-section',readerLeft:'.v1-reader-left',readerMain:'.v1-reader-main',readerRight:'.v1-reader-candidates',readerToolbar:'.v1-reader-toolbar',readerPdfbar:'.v1-reader-pdfbar',readerTabs:'.v1-reader-left-tabs',table:'.v1-library-table',scrollArea:'.v1-table-wrap',footer:'.v1-vocabulary .v1-table-foot',loadMore:'.v1-vocabulary .v1-table-foot .v1-load-more',detail:'.v1-a514-inline-detail',learning:'.v1-learning-layout',task:'.v1-task-drawer',dataDialog:'.v1-a514-data-dialog'})) result.regions[key]=one(selector);
   result.readerGroups=many('.v1-reader-toolbar > div');
-  result.readerActions=many('.v1-reader-toolbar-right button, .v1-reader-toolbar-right summary');
+  result.readerActions=many('.v1-reader-toolbar-right > button, .v1-reader-toolbar-right > details > summary');
+  result.readerSettings=one('.v1-reader-settings-panel');
+  result.readerSearchMenu=one('.a514-reader-search-menu');
+  result.readerSettingsControls=many('.v1-reader-settings-panel input, .v1-reader-settings-panel button');
+  result.readerSearchControls=many('.a514-reader-search-menu input');
   result.columns=many('.v1-library-table thead th');
   result.cards=many('.v1-notebook-card');
   result.categories=many('.v1-settings-nav button');
@@ -111,7 +115,7 @@ function verifyGeometry(m) {
     check('reader tabs on one horizontal line',m.tabs.length===3&&m.tabs.every(t=>t.textLines===1&&t.textFits&&near(t.y,m.tabs[0]?.y,1)),m.tabs)
     check('reader navigation 144px',near(r.readerLeft?.w,144),r.readerLeft)
     check('reader candidate width',near(r.readerRight?.w,m.name==='49-reader-adjusted.png'?385:285),r.readerRight)
-    check('reader equal top and 12px gaps',near(r.readerLeft?.y,r.readerMain?.y)&&near(r.readerMain?.y,r.readerRight?.y)&&near(r.readerMain?.x-r.readerLeft?.right,12)&&near(r.readerRight?.x-r.readerMain?.right,12),{left:r.readerLeft,main:r.readerMain,right:r.readerRight})
+    check('reader equal top and 12px gaps',near(r.readerLeft?.y,r.readerMain?.y)&&near(r.readerMain?.y,r.readerRight?.y)&&near(r.readerMain?.x-r.readerLeft?.right,12)&&near(r.readerRight?.x-r.readerMain?.right,12)&&near(r.readerLeft?.bottom,r.readerMain?.bottom)&&near(r.readerMain?.bottom,r.readerRight?.bottom),{left:r.readerLeft,main:r.readerMain,right:r.readerRight})
     check('reader single-row toolbar',m.readerGroups.length===3&&m.readerGroups.every(g=>near(g.y+g.h/2,m.readerGroups[0].y+m.readerGroups[0].h/2,2)&&g.x>=0&&g.right<=w+1),m.readerGroups)
     check('reader page and PDF controls accessible',m.pageOverflow<=1&&visible(r.readerMain)&&visible(r.readerPdfbar),{overflow:m.pageOverflow,main:r.readerMain,pdf:r.readerPdfbar})
   }
@@ -119,6 +123,14 @@ function verifyGeometry(m) {
   if (m.name==='51-reader-390.png') {
     check('narrow reader starts with panels closed',!r.readerLeft&&!r.readerRight&&visible(r.readerMain),r.readerMain)
     check('narrow reader toolbar controls accessible',m.pageOverflow<=1&&m.readerActions.length===5&&m.readerActions.every(visible),m.readerActions)
+    check('closed reader menus hidden',m.readerSettings?.display==='none'&&m.readerSearchMenu?.display==='none',{settings:m.readerSettings,search:m.readerSearchMenu})
+  }
+  if (m.name==='53-reader-390-settings.png') {
+    check('open reader settings fully accessible',visible(m.readerSettings)&&m.readerSettingsControls.length===5&&m.readerSettingsControls.every(visible)&&m.pageOverflow<=1,{panel:m.readerSettings,controls:m.readerSettingsControls})
+  }
+  if (m.name==='54-reader-390-search-options.png') {
+    check('open reader search options fully accessible',visible(m.readerSearchMenu)&&m.readerSearchControls.length===2&&m.readerSearchControls.every(visible)&&m.pageOverflow<=1,{panel:m.readerSearchMenu,controls:m.readerSearchControls})
+    check('settings hidden again after closing',m.readerSettings?.display==='none',m.readerSettings)
   }
   if (/^16-setting-[1-6]\.png$/.test(m.name) && w===1440) check('settings content near 915px',near(r.settingsContent?.w,915,8),r.settingsContent)
   if (['24-import.png','22-export.png'].includes(m.name)) {
@@ -278,6 +290,14 @@ await shot('50-reader-focus.png')
 await viewport(390,844)
 await navigate('/v1/documents/v1-doc-economist/reader',1100)
 await shot('51-reader-390.png')
+if (!(await clickText('Aa','.v1-reader-settings > summary'))) throw new Error('缺少窄屏阅读设置入口')
+await sleep(250)
+await shot('53-reader-390-settings.png')
+await clickText('Aa','.v1-reader-settings > summary')
+if (!(await clickText('选项','.v1-reader-search-options > summary'))) throw new Error('缺少原文搜索选项入口')
+await sleep(250)
+await shot('54-reader-390-search-options.png')
+await clickText('选项','.v1-reader-search-options > summary')
 await viewport(1440,900)
 await navigate('/v1/documents/v1-doc-economist/reader',1100)
 await evaluate(`window.__VM_V1_TEST__.preferences.setTheme('dark')`)
