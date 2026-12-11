@@ -1,30 +1,16 @@
 <template>
-  <section class="v1-page v1-export-page">
-    <header class="v1-page-head">
-      <div>
-        <h1>数据导出</h1>
-        <p>词库、单词本、学习记录独立范围；按当前合成数据生成真实 CSV/JSON 文件。</p>
-      </div>
-      <div class="v1-page-actions">
-        <button type="button" class="v1-button v1-button--ghost" @click="openTaskCenter">任务中心</button>
-        <RouterLink to="/v1/data/import" class="v1-button v1-button--secondary">词汇导入</RouterLink>
-      </div>
-    </header>
+  <V1DataDialogShell title="数据导出" :wide="Boolean(activeTask)">
+  <section class="v1-page v1-export-page v1-a514-data-content" :class="{ 'has-task': activeTask }">
+
 
     <div class="v1-data-layout">
       <section class="v1-data-panel">
-        <h2>选择导出范围与格式</h2>
-        <div class="v1-export-ranges">
-          <label v-for="option in rangeOptions" :key="option.value" :class="{ active: range === option.value }">
-            <input v-model="range" type="radio" :value="option.value" />
-            <strong>{{ option.label }}</strong>
-            <span>{{ option.description }}</span>
-          </label>
-        </div>
-        <div class="v1-export-format">
-          <label><input v-model="format" type="radio" value="csv" /> CSV</label>
-          <label><input v-model="format" type="radio" value="json" /> JSON</label>
-        </div>
+        <label class="v1-form-row"><span>导出范围</span>
+          <select v-model="range" aria-label="导出范围"><option v-for="option in rangeOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select>
+        </label>
+        <label class="v1-form-row"><span>文件格式</span>
+          <select v-model="format" aria-label="文件格式"><option value="csv">CSV</option><option value="json">JSON</option></select>
+        </label>
         <p class="v1-form-hint">
           仅有效业务数据；排除回收站/已删除子内容。学习历史保留已删除词汇快照。
           导出不是完整备份，不恢复历史熟练度。CSV 会对公式起始符转义，JSON 可校验。
@@ -34,7 +20,7 @@
         <p v-if="createError" class="v1-data-error">{{ createError }}</p>
       </section>
 
-      <section class="v1-data-panel">
+      <section v-if="activeTask" class="v1-data-panel">
         <div class="v1-data-panel-head">
           <h2>当前导出任务</h2>
           <button v-if="activeTask" type="button" class="v1-text-button" @click="activeTaskId = ''">关闭</button>
@@ -74,18 +60,22 @@
       </div>
       <p v-else class="v1-form-hint">尚无导出历史。</p>
     </section>
+    <div class="v1-page-actions v1-a514-data-footer"><button type="button" class="v1-button v1-button--ghost" @click="openTaskCenter">任务中心</button></div>
   </section>
+  </V1DataDialogShell>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import V1DataDialogShell from '@/v1/components/data/V1DataDialogShell.vue'
 import { ElMessage } from 'element-plus'
 import { useV1TaskCenterStore } from '@/v1/tasks/store'
 import type { V1ExportFormat, V1ExportRange } from '@/v1/data/export-file'
 
 const tasks = useV1TaskCenterStore()
 const route = useRoute()
+const router = useRouter()
 const range = ref<V1ExportRange>('words')
 const format = ref<V1ExportFormat>('csv')
 const activeTaskId = ref(typeof route.query.task === 'string' ? route.query.task : '')
@@ -99,11 +89,12 @@ const rangeOptions: Array<{ value: V1ExportRange; label: string; description: st
 const exports = computed(() => tasks.dataTasks.filter((task) => task.kind === 'export'))
 const activeTask = computed(() => (activeTaskId.value ? tasks.getDataTask(activeTaskId.value) : undefined))
 
-onMounted(() => {
-  if (!activeTaskId.value) activeTaskId.value = exports.value[0]?.id ?? ''
+watch(() => route.query.task, value => {
+  if (typeof value === 'string') activeTaskId.value = value
 })
 
-function openTaskCenter(): void {
+async function openTaskCenter(): Promise<void> {
+  await router.replace({ path: '/v1/settings', query: { category: 'data' } })
   window.dispatchEvent(new CustomEvent('vm-v1:open-tasks'))
 }
 
