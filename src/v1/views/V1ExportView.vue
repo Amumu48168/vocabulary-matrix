@@ -23,7 +23,7 @@
       <section v-if="activeTask" class="v1-data-panel">
         <div class="v1-data-panel-head">
           <h2>当前导出任务</h2>
-          <button v-if="activeTask" type="button" class="v1-text-button" @click="activeTaskId = ''">关闭</button>
+          <button v-if="activeTask" type="button" class="v1-text-button" @click="selectTask('')">关闭</button>
         </div>
         <div v-if="!activeTask" class="v1-form-hint">从左侧生成一个导出任务；所有文件都绑定当前账户与当前会话。</div>
         <template v-else>
@@ -53,7 +53,7 @@
         <span class="v1-form-hint">文件所有权绑定账户与会话；24 小时后不可下载，历史仍保留。</span>
       </div>
       <div v-if="exports.length" class="v1-data-history">
-        <button v-for="item in exports.slice(0, 8)" :key="item.id" type="button" @click="activeTaskId = item.id">
+        <button v-for="item in exports.slice(0, 8)" :key="item.id" type="button" @click="selectTask(item.id)">
           <strong>{{ item.exportFileName ?? item.title }}</strong>
           <span>{{ statusLabel(item.status) }} · {{ formatTime(item.endedAt ?? item.createdAt) }} · {{ item.expiresAt ? `过期 ${formatTime(item.expiresAt)}` : '未生成' }}</span>
         </button>
@@ -87,11 +87,19 @@ const rangeOptions: Array<{ value: V1ExportRange; label: string; description: st
   { value: 'learning', label: '学习记录', description: '会话、反馈事件与已删除词快照' },
 ]
 const exports = computed(() => tasks.dataTasks.filter((task) => task.kind === 'export'))
-const activeTask = computed(() => (activeTaskId.value ? tasks.getDataTask(activeTaskId.value) : undefined))
+const activeTask = computed(() => {
+  const selected = activeTaskId.value ? tasks.getDataTask(activeTaskId.value) : undefined
+  return selected?.kind === 'export' ? selected : undefined
+})
 
 watch(() => route.query.task, value => {
-  if (typeof value === 'string') activeTaskId.value = value
+  activeTaskId.value = typeof value === 'string' ? value : ''
 })
+
+function selectTask(id: string): void {
+  activeTaskId.value = id
+  void router.replace({ path: '/v1/data/export', query: id ? { task: id } : {} })
+}
 
 async function openTaskCenter(): Promise<void> {
   await router.replace({ path: '/v1/settings', query: { category: 'data' } })
@@ -114,7 +122,7 @@ function createExport(): void {
     createError.value = result.reason
     return
   }
-  activeTaskId.value = result.task.id
+  selectTask(result.task.id)
   ElMessage.success('已创建模拟导出任务；完成后可下载')
 }
 
@@ -138,12 +146,12 @@ function download(taskId: string): void {
 function regenerate(taskId: string): void {
   const result = tasks.regenerateExport(taskId)
   if (result.status === 'failed') ElMessage.warning(result.reason)
-  else activeTaskId.value = result.task.id
+  else selectTask(result.task.id)
 }
 
 function retry(taskId: string): void {
   const result = tasks.retryDataTask(taskId)
   if (result.status === 'failed') ElMessage.warning(result.reason)
-  else activeTaskId.value = result.task.id
+  else selectTask(result.task.id)
 }
 </script>
