@@ -259,6 +259,9 @@ for (const [category, name] of [
 }
 
 // 导入预览 / 导出页面 / 任务
+await evaluate(`window.__VM_V1_TEST__.taskCenter.resetDataTasks()`)
+await navigate('/v1/data/import', 900)
+await shot('24-import.png')
 const importTaskId = await evaluate(`(() => {
   const b = window.__VM_V1_TEST__
   const tc = b.taskCenter
@@ -279,11 +282,11 @@ const importTaskId = await evaluate(`(() => {
   tc.advance(true)
   return created.task.id
 })()`)
-await navigate('/v1/data/import', 900)
-await shot('24-import.png')
 await navigate(`/v1/data/import?task=${importTaskId}`, 900)
 await shot('38-import-preview.png')
 
+await navigate('/v1/data/export', 900)
+await shot('22-export.png')
 const exportTaskId = await evaluate(`(() => {
   const tc = window.__VM_V1_TEST__.taskCenter
   const created = tc.createExportTask({ ranges: ['words'], format: 'csv' })
@@ -292,7 +295,7 @@ const exportTaskId = await evaluate(`(() => {
   return created.task.id
 })()`)
 await navigate(`/v1/data/export?task=${exportTaskId}`, 900)
-await shot('22-export.png')
+await shot('47-export-result.png')
 
 await evaluate(`(() => {
   const tc = window.__VM_V1_TEST__.taskCenter
@@ -308,7 +311,7 @@ const pendingTaskId = await evaluate(`(() => {
   tc.advance(true)
   return created.task.id
 })()`)
-await navigate('/v1/data/import', 800)
+await navigate('/v1/settings?category=data', 800)
 await evaluate(`document.querySelector('.v1-task-entry')?.click()`)
 await sleep(500)
 await clickText('历史', '.v1-task-tabs button')
