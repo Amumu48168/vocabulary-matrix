@@ -330,6 +330,13 @@ record('D6：绑定邮箱+新密码登录回同一稳定账户', relogin.path ==
 
 // 词汇导入 UI（真实 CSV 文件）
 await navigate('/v1/data/import', 900)
+const importDialog = await evaluate(`(() => { const dialog = document.querySelector('.v1-a514-data-dialog'); const background = document.querySelector('.v1-settings-nav button.active'); return { visible: Boolean(dialog?.getBoundingClientRect().width), width: dialog?.getBoundingClientRect().width ?? 0, category: background?.innerText ?? '' } })()`)
+record('D6：词汇导入以430px设置页弹窗打开', importDialog.visible && Math.abs(importDialog.width - 430) <= 2 && importDialog.category.includes('数据与存储'), JSON.stringify(importDialog))
+await click('.v1-a514-data-dialog .el-dialog__headerbtn')
+await sleep(350)
+record('D6：关闭导入返回数据与存储', await evaluate(`location.pathname === '/v1/settings' && location.search.includes('category=data') && !document.querySelector('.v1-a514-data-dialog')`))
+await clickText('词汇导入', '.v1-data-actions a')
+await sleep(500)
 const uploadOk = await setFileInput('.v1-file-drop input[type="file"]', IMPORT_FILE)
 await sleep(250)
 await clickText('创建模拟校验任务')
@@ -353,7 +360,7 @@ record('D6：真实 CSV 上传→预览→待操作→刷新恢复→确认写�
 
 // 导出 UI：生成、下载真实文件、过期重生成
 await navigate('/v1/data/export', 850)
-await clickText('个人词库', '.v1-export-ranges label')
+await setSelect('.v1-export-page select[aria-label="导出范围"]', 'words')
 await clickText('生成模拟导出任务')
 const exportReady = await waitFor("document.body.innerText.includes('下载真实生成文件')", 5000)
 await clickText('下载真实生成文件')
@@ -375,7 +382,7 @@ const regenerated = await evaluate("window.__VM_V1_TEST__.taskCenter.dataTasks.f
 record('D6：导出过期不可下载，重新生成保留旧历史', expiredDownload.status === 'failed' && expiredDownload.reason.includes('过期') && regenerated >= 2, JSON.stringify({ expiredDownload, regenerated, exportTaskId }))
 
 // 统一任务中心
-await clickText('任务中心', '.v1-page-actions button')
+await clickText('任务中心', '.v1-a514-data-footer button')
 await sleep(500)
 await waitFor("window.__VM_V1_TEST__.taskCenter.summary.unread === 0", 1500)
 const taskCenter = await evaluate(`(() => {
