@@ -867,3 +867,23 @@ html[data-v1-active][data-v1-theme="dark"] :is(.v1-home-stat small,.v1-home-list
   html[data-v1-active] .v1-vocabulary .v1-table-foot .v1-back-top { font-size:11px;padding:0 3px; }
   html[data-v1-active] .v1-auth-main > .v1-auth-card { padding:22px; }
 }
+
+/* R3: align actual R2 screenshots with A5.14's listline layout.
+   Each Vue recent-record row is itself a button, so the original
+   space-between rule must apply to a text group and trailing action,
+   not split the leading icon from the text. */
+html[data-v1-active]:not([data-v1-theme="dark"]) .v1-home-list-item {
+  justify-content:flex-start; width:100%; gap:12px;
+}
+html[data-v1-active]:not([data-v1-theme="dark"]) .v1-home-item-copy {
+  flex:1 1 0; min-width:0; text-align:left;
+}
+/* Preserve the reference's single-line overflow semantics at the actual
+   text node, including missing definitions, and the cell as a fallback. */
+html[data-v1-active] .v1-library-table :is(.v1-pos,.v1-definition) {
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+html[data-v1-active] .v1-library-table :is(.v1-pos,.v1-definition) > span {
+  display:block; max-width:100%; min-width:0;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
