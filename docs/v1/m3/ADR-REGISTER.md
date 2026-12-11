@@ -23,3 +23,5 @@
 M3-03 v0.1：ADR-009 已提出推荐而非定案；历史 JWT 契约替代和真实口令长度须明确审查。ADR-008 的账户写屏障、撤销/注销锁协议建议及跨存储防复活未决见 AUTH-SECURITY-DESIGN.md。后续 M3-04/05/06 具体化，M3-10 集中批准。
 
 M3-06 v0.1：ADR-005/006/008 候选细化，见 TASK-STORAGE-DESIGN.md 与 M3-06-CONTRACT-DELTA.md：PG任务租约代次/账户gate、暂存→不可变文件→短事务发布、逻辑配额与物理预算、稳定选择/重试、内部维护；仍待参数及真实压测批准。DELETION-RECOVERY-PROTOCOL.md 登记独立耐久意图与本地失权屏障，未确认意图灾备窗口、身份安全高水位/恢复与外部日志完整性待M3-07/09/10闭合，不宣称防复活已达标。新增5张持久表为候选，非冻结schema。
+
+M3-07 v0.1：ADR-011/012/006/009候选公开资料核查见 PROVIDER-SELECTION.md、PROVIDER-VALIDATION.md。腾讯云香港2c4GB、Resend、PNVS验证码、ECDICT、Web Speech en-US、PDF.js + pypdf/pdfplumber 对照、spaCy小模型、R2及Let's Encrypt为推荐待验证，非已批准提供商；SMS安全通知和微信主体资格阻塞，真实数据许可/位置/音源、R2独立日志及恢复仍待验证。2027 R2标准新按量订阅0.0185美元/GB-month，预算更新参考，不为旧价提前开通。最终M3-10审批。

@@ -41,7 +41,7 @@ Router → Schema/Service → Repository/Model；每个私有请求从已验证�
 | M3-04 | [字段目录](DATABASE-DESIGN.md)、[ERD](ERD.md)、[迁移计划](MIGRATION-PLAN.md) | v0.1-review 草案已形成，待接口/任务/安全一致性闭合 |
 | M3-05 | [API设计](API-DESIGN.md)、[OpenAPI](openapi.json)、[结构核查](API-TRACEABILITY.md) | v0.1-review 已形成接口目录与Schema草案，待独立验证及下游协议闭合 |
 | M3-06 | [任务与文件](TASK-STORAGE-DESIGN.md)、[删除恢复](DELETION-RECOVERY-PROTOCOL.md)、[契约增量](M3-06-CONTRACT-DELTA.md) | v0.1-review 已形成审查稿；待跨域合并及灾备验证 |
-| M3-07 | PROVIDER-SELECTION | 准备稿可继承，账户资格/许可/真实测试待核 |
+| M3-07 | [选型](PROVIDER-SELECTION.md)、[验证台账](PROVIDER-VALIDATION.md) | v0.1-review 公开资料初筛完成，资质/许可/真实验收待办 |
 | M3-08 | FRONTEND-INTEGRATION | 待设计 |
 | M3-09 | TEST-DEPLOY-OPERATE | 待设计 |
 | M3-10 | IMPLEMENTATION-PLAN + 全量一致性审查 | 待设计及批准 |
@@ -71,3 +71,7 @@ M3-05 v0.1-recheck：回读远端契约后修正短期证明的响应标记、�
 ## 2026-12-12 M3-06 交付
 
 PG租约/取消/重试、原件发布/配额、页面版本/锚点/增量提取、精确撤销、导入导出、内部维护、独立删除意图与备份恢复设计已形成。补5张候选持久表及DB/API修订清单，尚未合并最终Schema（原49表/214操作基线不变）。十进制字节、租约/TTL等为待审参数；外部日志不可用且prepared意图未耐久时的灾备完整性、旧身份/凭据恢复、真实供应商与位置映射仍是上线阻塞审查。未执行真实PG/文件/恢复测试。下一项M3-07 外部服务选型与能力验证，不采购、不接真实服务，M4未授权。
+
+## 2026-12-12 M3-07 交付
+
+继承策略C，核对腾讯云90元/月、Resend 3000/月100/日、PNVS个人验证码与普通SMS通知资质差异、微信网站应用资格（官方访问失败）、ECDICT/语音/PDF.js/pypdf/pdfplumber/spaCy许可与技术边界、R2条件写/锁及2027调价、免费TLS。14组实际准入验证未执行；普通安全通知短信、微信、数据许可/音源/定位质量、独立日志与恢复仍待关闭。基础预算假设112.67元/月，非完整费用。下一项M3-08 前端接入；不购机、不开户、不调用服务、不进入M4。
