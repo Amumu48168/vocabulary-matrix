@@ -43,7 +43,7 @@ Router → Schema/Service → Repository/Model；每个私有请求从已验证�
 | M3-06 | [任务与文件](TASK-STORAGE-DESIGN.md)、[删除恢复](DELETION-RECOVERY-PROTOCOL.md)、[契约增量](M3-06-CONTRACT-DELTA.md) | v0.1-review 已形成审查稿；待跨域合并及灾备验证 |
 | M3-07 | [选型](PROVIDER-SELECTION.md)、[验证台账](PROVIDER-VALIDATION.md) | v0.1-review 公开资料初筛完成，资质/许可/真实验收待办 |
 | M3-08 | [前端接入](FRONTEND-INTEGRATION.md)、[验证台账](FRONTEND-INTEGRATION-VALIDATION.md) | v0.1-review 草案已形成；待真实契约/测试闭合 |
-| M3-09 | TEST-DEPLOY-OPERATE | 待设计 |
+| M3-09 | [测试部署运维](TEST-DEPLOY-OPERATE.md)、[45项质量台账](QUALITY-VALIDATION.md)、[运维手册](OPERATIONS-RUNBOOK.md) | v0.1-review 草案已形成，全部实际质量验证待执行 |
 | M3-10 | IMPLEMENTATION-PLAN + 全量一致性审查 | 待设计及批准 |
 
 优先继承历史词汇十表、可空逐释义POS、source_id必填、首次快照及来源链、恢复/唯一性等已确认规则。CR-01–20差距逐项映射；认证、账户隔离、学习事件、文档/候选、持久任务、配额及永久删除、备份恢复是关键设计缺口。邮件先接入、Cookie/令牌、keyset游标、PG持久队列、文件卷与邀请机制均为候选技术决策，不因草案而批准。任何产品行为改变须显式变更审批。
@@ -79,3 +79,7 @@ PG租约/取消/重试、原件发布/配额、页面版本/锚点/增量提取�
 ## 2026-12-12 M3-08 交付
 
 按实际Vue源码与M3-05/06契约草案设计分层DTO/API、认证context与请求代次、设备存储白名单/不迁移旧mock、real/mock构建隔离、词库连续加载/选择、自动保存、反馈回执/学习计时、上传/Range/锚点及统一任务查询。现main.ts 500ms推进、localStorage业务持久化、登录模拟验证码/账户目录均须真实接入时退出；当前依赖尚未安装Axios/PDF.js。18组真实验证（未执行）并补SET-003/UX-001/002/003责任。保留A5.14与V0.9，分P0/P1/P2纵向切片，M3-06增量/API最终生成仍待M3-10闭合。下一项M3-09测试部署运维，未进入M4。
+
+## 2026-12-12 M3-09 交付
+
+重新取得冻结ZIP并读取NQ/RP；45个NQ逐项分配验收证据，现有CI仅旧修复分支push/手动触发，新真实CI待M4授权。形成真实PG/浏览器/供应商/故障测试、性能测量口径候选、环境与依赖锁、部署/回滚/日志/告警及一致备份恢复手册。补充独立prepare登记及未确认意图恢复隔离的候选协议，仍须M3-10审查并实际演练，不能宣称RPO/RTO或防复活达标。下一项M3-10集中一致性、DB/API增量合并、逐需求设计闭合和技术审批；未启动M4、未实施任何部署/CI/测试。

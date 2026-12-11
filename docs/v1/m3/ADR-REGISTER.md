@@ -27,3 +27,5 @@ M3-06 v0.1：ADR-005/006/008 候选细化，见 TASK-STORAGE-DESIGN.md 与 M3-06
 M3-07 v0.1：ADR-011/012/006/009候选公开资料核查见 PROVIDER-SELECTION.md、PROVIDER-VALIDATION.md。腾讯云香港2c4GB、Resend、PNVS验证码、ECDICT、Web Speech en-US、PDF.js + pypdf/pdfplumber 对照、spaCy小模型、R2及Let's Encrypt为推荐待验证，非已批准提供商；SMS安全通知和微信主体资格阻塞，真实数据许可/位置/音源、R2独立日志及恢复仍待验证。2027 R2标准新按量订阅0.0185美元/GB-month，预算更新参考，不为旧价提前开通。最终M3-10审批。
 
 M3-08 v0.1：ADR-007/009/010/014前端接入候选细化，见 FRONTEND-INTEGRATION.md/FRONTEND-INTEGRATION-VALIDATION.md。服务器唯一业务权威，真实构建禁止mock/本地业务双写与失败回退，context+generation全生命周期隔离；设备白名单、版本化保存、cursor/选择、反馈回执、文件Range/受控下载、任务轮询均待联合契约及M3-09/10验收。现有Axios/PDF.js未安装，未生成客户端；FE-R01–08待审，不批准M4。
+
+M3-09 v0.1：ADR-011/014及安全恢复候选细化见 TEST-DEPLOY-OPERATE.md、QUALITY-VALIDATION.md、OPERATIONS-RUNBOOK.md；45条NQ有验收责任，全部not_run。候选Python3.12/PG16、Node22/pnpm10、真实PG/CI/浏览器矩阵、性能分位及负载、告警与备份参数未批准/未实测。M3-06删除协议新增独立prepare及身份安全高水位建议，未知意图必须隔离，安全停服不算RTO通过；M3-10决定并合并契约，M7真实故障演练门禁。未修改workflow/业务源码、未采购部署。
