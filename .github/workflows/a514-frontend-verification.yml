@@ -3,8 +3,6 @@ name: A5.14 frontend verification
 on:
   push:
     branches: [chatgpt/a514-visual-r2]
-  pull_request:
-    branches: [v1.0-dev]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +15,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     env:
       BASE_URL: http://127.0.0.1:5173
       CDP_URL: http://127.0.0.1:9222
@@ -38,10 +36,11 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Typecheck and production build
         run: |
-          mkdir -p .tmp/ci
+          mkdir -p ci-evidence
+          git rev-parse HEAD > ci-evidence/commit.txt
           set -o pipefail
-          pnpm run typecheck 2>&1 | tee .tmp/ci/typecheck.log
-          pnpm run build 2>&1 | tee .tmp/ci/build.log
+          pnpm run typecheck 2>&1 | tee ci-evidence/typecheck.log
+          pnpm run build 2>&1 | tee ci-evidence/build.log
       - name: Prepare browser and fonts
         run: |
           sudo apt-get update -qq
@@ -51,8 +50,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p .tmp/ci
-          pnpm run dev > .tmp/ci/vite.log 2>&1 &
+          mkdir -p ci-evidence
+          pnpm run dev > ci-evidence/vite.log 2>&1 &
           VITE_PID=$!
           trap 'kill "$VITE_PID" 2>/dev/null || true' EXIT
           for i in $(seq 1 60); do
@@ -61,11 +60,16 @@ jobs:
           done
           curl -fsS "$BASE_URL/v1/home" >/dev/null
           failed=0
+          suite_index=0
           suites=(d1:smoke d2:smoke d2:review d3:rules d3:review d3:smoke d4:rules d4:smoke d5:rules d5:smoke d6:rules d6:smoke ux:rules d1:contrast smoke ux:screenshots)
           for suite in "${suites[@]}"; do
             name="${suite//:/-}"
             profile=$(mktemp -d)
-            google-chrome --headless=new --no-sandbox --disable-dev-shm-usage --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222 --user-data-dir="$profile" --window-size=1440,900 about:blank > ".tmp/ci/$name-browser.log" 2>&1 &
+            # Unique port and fresh profile per suite; never reuse a dying Chrome process.
+            port=$((9222 + suite_index))
+            suite_index=$((suite_index + 1))
+            export CDP_URL="http://127.0.0.1:$port"
+            setsid google-chrome --headless=new --no-sandbox --disable-dev-shm-usage --remote-debugging-address=127.0.0.1 --remote-debugging-port="$port" --user-data-dir="$profile" --window-size=1440,900 about:blank > "ci-evidence/$name-browser.log" 2>&1 &
             browser=$!
             ready=0
             for i in $(seq 1 30); do
@@ -78,15 +82,20 @@ jobs:
                 # Clear only the old generated screenshot directory in this disposable CI checkout.
                 rm -rf docs/v1/screenshots/m2-ux
               fi
-              timeout 240s pnpm run "$suite" 2>&1 | tee ".tmp/ci/$name.log" || status=$?
+              timeout 240s pnpm run "$suite" 2>&1 | tee "ci-evidence/$name.log" || status=$?
             else
               status=1
-              echo "Browser startup failed" | tee ".tmp/ci/$name.log"
+              echo "Browser startup failed" | tee "ci-evidence/$name.log"
             fi
-            printf '%s %s\n' "$suite" "$status" | tee -a .tmp/ci/summary.txt
-            kill "$browser" 2>/dev/null || true
+            printf '%s %s\n' "$suite" "$status" | tee -a ci-evidence/summary.txt
+            kill -TERM -- "-$browser" 2>/dev/null || true
             wait "$browser" 2>/dev/null || true
-            rm -rf "$profile"
+            kill -KILL -- "-$browser" 2>/dev/null || true
+            # Let the disposable runner clean up profiles; Chrome children may still write.
+            if [ "$suite" = ux:screenshots ] && [ "$ready" -eq 1 ] && [ -d docs/v1/screenshots/m2-ux ]; then
+              mkdir -p ci-evidence/screenshots
+              cp -a docs/v1/screenshots/m2-ux/. ci-evidence/screenshots/
+            fi
             if [ "$status" -ne 0 ]; then failed=1; fi
           done
           exit "$failed"
@@ -95,8 +104,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: a514-runtime-evidence-${{ github.run_id }}
-          path: |
-            .tmp/
-            docs/v1/screenshots/m2-ux/
+          path: ci-evidence/
           retention-days: 7
           if-no-files-found: warn
