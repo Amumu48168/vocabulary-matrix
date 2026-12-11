@@ -337,42 +337,66 @@ record('D4：顶部任务抽屉可打开并显示模拟任务', taskDrawer.open 
 await evaluate(`document.querySelector('.v1-task-drawer .v1-icon-button')?.click()`)
 await sleep(200)
 
-// 回收站只读预览
+// 回收站只读预览：等待目标文档和实际确认弹窗，不依赖全页文字前300字或固定300ms。
 await navigate('/v1/documents', 600)
-const trashDocId = await evaluate(`(() => {
+const trashFixture = await evaluate(`(() => {
   const b = window.__VM_V1_TEST__
-  const result = b.documents.executeImport(
-    b.documents.planImport([{ name: 'TrashE2E.txt', kind: 'txt', sizeBytes: 300, text: 'A resilient reader should verify evidence and maintain transparency.' }], null),
-    [{ action: 'import' }],
-    null,
-  )
+  const plan = b.documents.planImport([{ name: 'TrashE2E.txt', kind: 'txt', sizeBytes: 300, text: 'A resilient reader should verify evidence and maintain transparency. Trash fixture for UI lifecycle.' }], null)
+  const result = b.documents.executeImport(plan, [{ action: 'import' }], null)
   b.documents.runAllTasks(20)
-  return result.createdDocumentIds[0]
+  return { id: result.createdDocumentIds[0] ?? '', plan: plan.map(x=>x.status), items: result.items }
 })()`)
+const trashDocId = trashFixture.id
+async function waitForValue(expression, timeout = 6000) {
+  const deadline = Date.now() + timeout
+  let value
+  do {
+    value = await evaluate(expression)
+    if (value) return value
+    await sleep(100)
+  } while (Date.now() < deadline)
+  return value
+}
 await navigate('/v1/documents', 600)
-await evaluate(`(() => {
-  const row = [...document.querySelectorAll('.v1-doc-row')].find((node) => node.innerText.includes('TrashE2E'))
-  row?.querySelector('.v1-doc-row-actions button.danger')?.click()
-  return Boolean(row)
+await clickText('重置', '.v1-doc-toolbar button')
+await setInput('.v1-doc-search input', 'TrashE2E')
+const rowReady = await waitForValue(`[...document.querySelectorAll('.v1-doc-row')].some(row => row.innerText.includes('TrashE2E') && row.querySelector('.v1-doc-row-actions button.danger'))`)
+const clickedDelete = rowReady && await evaluate(`(() => {
+  const row = [...document.querySelectorAll('.v1-doc-row')].find(node => node.innerText.includes('TrashE2E'))
+  const button = row?.querySelector('.v1-doc-row-actions button.danger')
+  if (!button || button.disabled) return false
+  button.click()
+  return true
 })()`)
-await sleep(300)
-await evaluate(`(() => {
-  const buttons = [...document.querySelectorAll('.el-message-box__btns button')]
-  buttons.find((node) => node.textContent.includes('移入回收站'))?.click()
+const confirmSelector = `(() => {
+  const boxes = [...document.querySelectorAll('.el-message-box')].filter(box => box.getClientRects().length && box.innerText.includes('TrashE2E'))
+  const button = boxes.at(-1)?.querySelector('.el-message-box__btns .el-button--primary')
+  return button && !button.disabled && button.textContent.includes('移入回收站')
+})()`
+const confirmReady = clickedDelete && await waitForValue(confirmSelector)
+if (confirmReady) await evaluate(`(() => {
+  const box = [...document.querySelectorAll('.el-message-box')].filter(box => box.getClientRects().length && box.innerText.includes('TrashE2E')).at(-1)
+  box.querySelector('.el-message-box__btns .el-button--primary').click()
 })()`)
-await sleep(500)
+const deleted = confirmReady && await waitForValue(`Boolean(window.__VM_V1_TEST__.documents.getDocument(${JSON.stringify(trashDocId)}, true)?.deletedAt)`)
 await navigate('/v1/documents/trash', 600)
-const trash = await evaluate(`({ rows: document.querySelectorAll('.v1-trash-row').length, text: document.body.innerText.slice(0, 300) })`)
-record('D4：文档移入回收站列表', trash.rows >= 1 && trash.text.includes('TrashE2E'), JSON.stringify({ rows: trash.rows }))
-await evaluate(`([...document.querySelectorAll('.v1-trash-row')].find((row) => row.innerText.includes('TrashE2E'))?.querySelector('a'))?.click()`)
-await sleep(600)
-const preview = await evaluate(`({ path: location.pathname, preview: location.search.includes('preview=1'), banner: document.querySelector('.v1-reader-banner.readonly')?.innerText ?? '' })`)
-record('D4：回收站只读预览不写正常进度', preview.preview && preview.banner.includes('只读预览'), JSON.stringify({ path: preview.path, preview: preview.preview }))
+const trash = await waitForValue(`(() => {
+  const rows = [...document.querySelectorAll('.v1-trash-row')]
+  const target = rows.find(row => row.innerText.includes('TrashE2E') && row.querySelector('a')?.getAttribute('href')?.includes(${JSON.stringify(trashDocId || '__missing__')}))
+  return target ? { rows: rows.length, name: target.innerText, href: target.querySelector('a').getAttribute('href') } : null
+})()`)
+record('D4：文档移入回收站列表', Boolean(trashDocId && clickedDelete && confirmReady && deleted && trash), JSON.stringify({ trashFixture, rowReady, clickedDelete, confirmReady, deleted, trash }))
+if (trash) await evaluate(`([...document.querySelectorAll('.v1-trash-row')].find(row => row.querySelector('a')?.getAttribute('href') === ${JSON.stringify(trash.href)}))?.querySelector('a')?.click()`)
+const preview = await waitForValue(`(() => {
+  const banner = document.querySelector('.v1-reader-banner.readonly')?.innerText ?? ''
+  return location.pathname === '/v1/documents/' + ${JSON.stringify(trashDocId)} + '/reader' && location.search.includes('preview=1') && banner.includes('只读预览') ? { path: location.pathname, preview: true, banner } : null
+})()`)
+record('D4：回收站只读预览不写正常进度', Boolean(preview), JSON.stringify({ preview, trashDocId }))
 const beforePreview = await evaluate(`window.__VM_V1_TEST__.documents.getDocument(${JSON.stringify(trashDocId)}, true)?.readingPosition.pageIndex`)
 await evaluate(`document.querySelector('.v1-reader-pdfbar')?.scrollIntoView()`)
 await sleep(200)
 const afterPreview = await evaluate(`window.__VM_V1_TEST__.documents.getDocument(${JSON.stringify(trashDocId)}, true)?.readingPosition.pageIndex`)
-record('D4：只读预览 store 拒绝读取进度写入', beforePreview === afterPreview, JSON.stringify({ beforePreview, afterPreview }))
+record('D4：只读预览 store 拒绝读取进度写入', Boolean(preview) && beforePreview !== undefined && beforePreview === afterPreview, JSON.stringify({ beforePreview, afterPreview }))
 
 // 返回文档库恢复查询/排序/滚动上下文
 await navigate('/v1/documents', 700)

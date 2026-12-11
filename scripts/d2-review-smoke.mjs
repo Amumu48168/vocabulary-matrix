@@ -204,7 +204,8 @@ async function main() {
     expanded: document.querySelector('.v1-definition-item.is-expanded .v1-definition-summary')?.getAttribute('aria-expanded') ?? '',
     firstExpanded: document.querySelector('.v1-definition-item')?.classList.contains('is-expanded'),
     systemBadges: document.querySelectorAll('.v1-definition-badge.system').length,
-    firstText: document.querySelector('.v1-definition-item .v1-definition-body > p')?.textContent ?? '',
+    firstText: document.querySelector('.v1-definition-item .v1-definition-body > .v1-definition-text')?.textContent ?? '',
+    firstPos: document.querySelector('.v1-definition-item .v1-definition-pos')?.textContent?.trim() ?? '',
     firstSource: document.querySelector('.v1-definition-item .v1-definition-source')?.textContent ?? '',
     editButtonsInFirst: [...document.querySelectorAll('.v1-definition-item:first-child .v1-definition-body button')].filter((node) => node.textContent.trim() === '编辑').length,
   })`)
@@ -222,8 +223,10 @@ async function main() {
   await clickVisibleText('复制并保存（模拟）')
   await sleep(500)
   const afterCopy = await evaluate(`({
-    expandedText: document.querySelector('.v1-definition-item.is-expanded .v1-definition-body > p')?.textContent ?? '',
-    firstText: document.querySelector('.v1-definition-item:first-child .v1-definition-body > p')?.textContent ?? '',
+    expandedText: document.querySelector('.v1-definition-item.is-expanded .v1-definition-body > .v1-definition-text')?.textContent ?? '',
+    firstText: document.querySelector('.v1-definition-item:first-child .v1-definition-body > .v1-definition-text')?.textContent ?? '',
+    expandedPos: document.querySelector('.v1-definition-item.is-expanded .v1-definition-pos')?.textContent?.trim() ?? '',
+    firstPos: document.querySelector('.v1-definition-item:first-child .v1-definition-pos')?.textContent?.trim() ?? '',
     firstSource: document.querySelector('.v1-definition-item:first-child .v1-definition-source')?.textContent ?? '',
     manualBadges: document.querySelectorAll('.v1-definition-badge:not(.system):not(.first)').length,
   })`)
@@ -232,7 +235,12 @@ async function main() {
     afterCopy.expandedText.includes('D2R 系统释义副本') &&
       afterCopy.firstText === initialExpansion.firstText &&
       afterCopy.firstSource === initialExpansion.firstSource &&
-      afterCopy.manualBadges >= 1,
+      afterCopy.manualBadges >= 1 &&
+      initialExpansion.firstText.length > 0 &&
+      initialExpansion.firstSource.length > 0 &&
+      initialExpansion.firstPos === '词性：adj.' &&
+      afterCopy.firstPos === initialExpansion.firstPos &&
+      afterCopy.expandedPos === initialExpansion.firstPos,
     JSON.stringify(afterCopy),
   )
 

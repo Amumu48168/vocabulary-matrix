@@ -1,26 +1,18 @@
 <template>
-  <section class="v1-page v1-import-page">
-    <header class="v1-page-head">
-      <div>
-        <h1>词汇导入</h1>
-        <p>CSV/JSON 标准模板 · 真实文件解析 · 预览后确认写入共享词库。</p>
-      </div>
-      <div class="v1-page-actions">
-        <button type="button" class="v1-button v1-button--ghost" @click="openTaskCenter">任务中心</button>
-        <RouterLink to="/v1/vocabulary" class="v1-button v1-button--secondary">返回词库</RouterLink>
-      </div>
-    </header>
+  <V1DataDialogShell :title="task?.status === 'action' ? '导入预览' : '词汇导入'" :wide="Boolean(task)">
+  <section class="v1-page v1-import-page v1-a514-data-content" :class="{ 'has-task': task }">
+    <p class="v1-form-hint">CSV/JSON 标准模板 · 真实文件解析 · 预览后确认写入共享词库。</p>
 
     <div class="v1-data-layout">
       <section class="v1-data-panel">
-        <h2>1. 选择标准文件</h2>
+        <h2>选择标准文件</h2>
         <div class="v1-template-actions">
           <button type="button" class="v1-button v1-button--secondary" @click="downloadTemplate('csv')">下载 CSV 模板</button>
           <button type="button" class="v1-button v1-button--secondary" @click="downloadTemplate('json')">下载 JSON 模板</button>
           <span class="v1-form-hint">一次 1 个文件 · 最大 10MB · 最多 10000 行 · 不支持 Excel/Anki</span>
         </div>
         <label class="v1-file-drop">
-          <input type="file" accept=".csv,.json" @change="onFileChange" />
+          <input type="file" accept=".csv,.json" aria-label="选择 CSV 或 JSON 文件" @change="onFileChange" />
           <strong>{{ selectedFile ? selectedFile.name : '选择 CSV 或 JSON 文件' }}</strong>
           <span>{{ selectedFile ? `${formatBytes(selectedFile.size)} · 等待校验` : '字段：term, partOfSpeech, definition' }}</span>
         </label>
@@ -128,11 +120,14 @@
       </div>
       <p v-else class="v1-form-hint">尚无词汇导入历史。所有数据为当前账户隔离的合成原型数据。</p>
     </section>
+    <div class="v1-page-actions v1-a514-data-footer"><button type="button" class="v1-button v1-button--ghost" @click="openTaskCenter">任务中心</button></div>
   </section>
+  </V1DataDialogShell>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import V1DataDialogShell from '@/v1/components/data/V1DataDialogShell.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useV1LibraryStore } from '@/v1/stores/library'
@@ -149,22 +144,26 @@ const targetNotebookId = ref('')
 const createError = ref('')
 const taskId = ref(typeof route.query.task === 'string' ? route.query.task : '')
 
-const task = computed(() => (taskId.value ? tasks.getDataTask(taskId.value) : undefined))
+const task = computed(() => {
+  const selected = taskId.value ? tasks.getDataTask(taskId.value) : undefined
+  return selected?.kind === 'import' ? selected : undefined
+})
 const activeImport = computed(() => tasks.activeImport())
 const imports = computed(() => tasks.dataTasks.filter((item) => item.kind === 'import'))
 
 onMounted(() => {
-  if (!taskId.value) taskId.value = activeImport.value?.id ?? tasks.activeOrRecentImport()?.id ?? ''
+  if (!taskId.value) taskId.value = activeImport.value?.id ?? ''
 })
 
 watch(
   () => route.query.task,
   (value) => {
-    if (typeof value === 'string') taskId.value = value
+    taskId.value = typeof value === 'string' ? value : ''
   },
 )
 
-function openTaskCenter(): void {
+async function openTaskCenter(): Promise<void> {
+  await router.replace({ path: '/v1/settings', query: { category: 'data' } })
   window.dispatchEvent(new CustomEvent('vm-v1:open-tasks'))
 }
 

@@ -154,6 +154,13 @@ export function peekSession(): PeekSessionResult {
   return { status: 'valid', session, account }
 }
 
+/** Frontend mock write fence; never a substitute for server authorization. */
+export function canWriteAccountScope(accountId: string): boolean {
+  if (!accountId || getActiveAccountId() !== accountId) return false
+  const session = peekSession()
+  return session.status === 'valid' && session.account.id === accountId
+}
+
 export function touchCurrentSession(): void {
   const sessionId = getCurrentSessionId()
   if (!sessionId) return
@@ -221,6 +228,7 @@ function createFixtureAccount(): V1Account {
  * 生产构建不安装测试桥，也不会调用此函数。用户主动退出后当前标签页不再自动恢复测试账户。
  */
 export function activateDevFixtureAccount(): V1Account {
+  if (!import.meta.env.DEV) throw new Error('Development fixture is disabled')
   clearDevFixtureOptout()
   const fixture = readAccounts().find((account) => account.id === 'v1-user-fixture') ?? createFixtureAccount()
   setAccountSeeded(fixture.id, true)

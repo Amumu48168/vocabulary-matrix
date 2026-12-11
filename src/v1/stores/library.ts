@@ -8,7 +8,8 @@ import {
 } from '@/v1/learning/lifecycle'
 import { scoreToProficiency } from '@/v1/learning/rules'
 import { makeUniqueId } from '@/v1/utils/id'
-import { accountIsSeeded, accountStorageKey } from '@/v1/account/context'
+import { accountIsSeeded, accountStorageKey, getActiveAccountId } from '@/v1/account/context'
+import { canWriteAccountScope } from '@/v1/account/service'
 import type {
   V1ChildItem,
   V1Definition,
@@ -103,6 +104,11 @@ function readLibraryDisk(): V1LibraryDiskState | null {
   }
 }
 
+function normalizeDefinitionPos(value: string | null): string | null {
+  const normalized = value?.trim()
+  return normalized && normalized !== '—' ? normalized : null
+}
+
 function seedWords(): V1Word[] {
   const words = V1_VOCABULARY_SEED.map((row, index) => {
     const definitions: V1Definition[] = row.definition
@@ -110,6 +116,7 @@ function seedWords(): V1Word[] {
           {
             id: `v1-def-${row.id}-1`,
             text: row.definition,
+            partOfSpeech: normalizeDefinitionPos(row.partOfSpeech),
             source: '系统释义（模拟）',
             order: 0,
             deletedAt: null,
@@ -125,6 +132,7 @@ function seedWords(): V1Word[] {
       definitions.push({
         id: `v1-def-${row.id}-2`,
         text: row.term === 'ambiguous' ? '存在两种或更多解释的' : '补充释义（模拟）',
+        partOfSpeech: null,
         source: '手动补充（模拟）',
         order: 1,
         deletedAt: null,
@@ -255,6 +263,7 @@ function seedWords(): V1Word[] {
 }
 
 export const useV1LibraryStore = defineStore('v1-library', () => {
+  const accountId = getActiveAccountId()
   const disk = readLibraryDisk()
   const seededAccount = accountIsSeeded()
   const words = ref<V1Word[]>(disk?.words ?? (seededAccount ? seedWords() : []))
@@ -268,10 +277,10 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
   }
 
   function persist(): void {
-    if (persistencePausedForTests) return
+    if (persistencePausedForTests || !canWriteAccountScope(accountId)) return
     try {
       localStorage.setItem(
-        accountStorageKey(LIBRARY_STORAGE_KEY),
+        accountStorageKey(LIBRARY_STORAGE_KEY, accountId),
         JSON.stringify({
           version: LIBRARY_STORAGE_VERSION,
           words: words.value,
@@ -341,13 +350,33 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
       .map((notebook) => ({ id: notebook.id, name: notebook.name }))
   }
 
+  function effectivePartsOfSpeech(word: V1Word, definitions = activeDefinitions(word)): string[] {
+    const values = new Set<string>()
+    const add = (value: string | null | undefined) => {
+      for (const part of (value ?? '').split('/')) {
+        const normalized = normalizeDefinitionPos(part)
+        if (normalized) values.add(normalized)
+      }
+    }
+    for (const definition of definitions) add(definition.partOfSpeech)
+    // Do not manufacture a per-definition attribution from historical word-level metadata.
+    if (definitions.some((item) => item.partOfSpeech === undefined) || !word.definitions.length) add(word.partOfSpeech)
+    return [...values]
+  }
+
+  function displayPartOfSpeech(word: V1Word): string {
+    return effectivePartsOfSpeech(word).join(' / ') || '—'
+  }
+
   function toRow(word: V1Word): V1VocabularyRow {
+    const definitions = activeDefinitions(word)
+    const partsOfSpeech = effectivePartsOfSpeech(word, definitions)
     return {
       id: word.id,
       term: word.term,
-      partOfSpeech: word.partOfSpeech,
-      // 当前冻结模型词性在词级；释义逐条保留，列表聚合去重。多词性行级结构记录为 UX-CR-02 待决策。
-      definition: activeDefinitions(word).map((item) => item.text).join('；'),
+      partOfSpeech: partsOfSpeech.join(' / ') || '—',
+      partsOfSpeech,
+      definition: definitions.map((item) => item.text).join('；'),
       notebooks: activeNotebookRefs(word),
       addedAt: word.addedAt,
       proficiency: word.proficiency,
@@ -403,11 +432,13 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     term: string
     partOfSpeech: string
     definitions: string[]
+    definitionPartsOfSpeech?: (string | null)[]
     notebookId?: string | null
     note?: string
   }): { result: 'created' | 'duplicate'; wordId: string } {
     const existing = findActiveByTerm(input.term)
     if (existing) return { result: 'duplicate', wordId: existing.id }
+    const singleDefinition = input.definitions.filter((item) => item.trim()).length === 1
     const word: V1Word = {
       id: makeUniqueId('v1-word-local'),
       term: input.term.trim(),
@@ -416,6 +447,10 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
         .map((text, index) => ({
           id: makeUniqueId('v1-def'),
           text: text.trim(),
+          // Single explicit input is unambiguous; multi-definition legacy callers retain word-level metadata.
+          ...(input.definitionPartsOfSpeech?.[index] !== undefined
+            ? { partOfSpeech: normalizeDefinitionPos(input.definitionPartsOfSpeech[index]) }
+            : singleDefinition ? { partOfSpeech: normalizeDefinitionPos(input.partOfSpeech) } : {}),
           source: '手动添加（模拟）',
           order: index,
           deletedAt: null,
@@ -452,16 +487,19 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     return { result: 'created', wordId: word.id }
   }
 
-  function mergeWord(wordId: string, input: { definitions: string[]; notebookIds?: string[]; note?: string }): void {
+  function mergeWord(wordId: string, input: { definitions: string[]; definitionPartsOfSpeech?: (string | null)[]; notebookIds?: string[]; note?: string }): void {
     const word = getWord(wordId)
     if (!word) return
-    const existing = new Set(word.definitions.filter((item) => !item.deletedAt).map((item) => item.text))
-    for (const text of input.definitions) {
+    for (const [index, text] of input.definitions.entries()) {
       const value = text.trim()
-      if (!value || existing.has(value)) continue
+      const inputPos = input.definitionPartsOfSpeech?.[index]
+      const pos = inputPos === undefined ? undefined : normalizeDefinitionPos(inputPos)
+      // Legacy callers keep text-only matching; explicit new POS is not discarded or assigned to old senses.
+      if (!value || word.definitions.some((item) => !item.deletedAt && item.text === value && (pos === undefined || pos === null || item.partOfSpeech === pos))) continue
       word.definitions.push({
         id: makeUniqueId('v1-def'),
         text: value,
+        partOfSpeech: pos,
         source: '合并补充（模拟）',
         order: word.definitions.length,
         deletedAt: null,
@@ -469,7 +507,6 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
         sourceSnapshot: '合并补充（模拟）',
         copiedFromId: null,
       })
-      existing.add(value)
     }
     for (const notebookId of input.notebookIds ?? []) addWordToNotebook(wordId, notebookId)
     if (input.note?.trim()) {
@@ -661,12 +698,13 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     return true
   }
 
-  function addDefinition(wordId: string, text: string): V1Definition | undefined {
+  function addDefinition(wordId: string, text: string, partOfSpeech: string | null = null): V1Definition | undefined {
     const word = getWord(wordId)
     if (!word || !text.trim()) return undefined
     const definition: V1Definition = {
       id: makeUniqueId('v1-def-local'),
       text: text.trim(),
+      partOfSpeech: normalizeDefinitionPos(partOfSpeech),
       source: '手动添加（模拟）',
       order: word.definitions.length,
       deletedAt: null,
@@ -679,7 +717,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     return definition
   }
 
-  function copyDefinition(wordId: string, definitionId: string, text?: string): V1Definition | undefined {
+  function copyDefinition(wordId: string, definitionId: string, text?: string, partOfSpeech?: string | null): V1Definition | undefined {
     const word = getWord(wordId)
     const sourceDefinition = word?.definitions.find(
       (item) => item.id === definitionId && !item.deletedAt,
@@ -688,6 +726,7 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     const definition: V1Definition = {
       id: makeUniqueId('v1-def-copy'),
       text: text?.trim() || sourceDefinition.text,
+      partOfSpeech: partOfSpeech === undefined ? sourceDefinition.partOfSpeech : normalizeDefinitionPos(partOfSpeech),
       source: '复制自系统释义（模拟）',
       order: word.definitions.length,
       deletedAt: null,
@@ -704,12 +743,14 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     wordId: string,
     definitionId: string,
     text: string,
+    partOfSpeech?: string | null,
   ): { result: 'updated' | 'protected' | 'missing' } {
     const definition = getWord(wordId)?.definitions.find((item) => item.id === definitionId)
     if (!definition) return { result: 'missing' }
     if (definition.isSystem) return { result: 'protected' }
     if (!text.trim()) return { result: 'missing' }
     definition.text = text.trim()
+    if (partOfSpeech !== undefined) definition.partOfSpeech = normalizeDefinitionPos(partOfSpeech)
     definition.source = '手动编辑（模拟）'
     bump()
     return { result: 'updated' }
@@ -951,6 +992,8 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     getWord,
     getNotebook,
     activeDefinitions,
+    effectivePartsOfSpeech,
+    displayPartOfSpeech,
     activePhrases,
     activeExamples,
     activeNotes,

@@ -363,7 +363,7 @@ await navigate('/v1/home', 850)
 // 无会话开始学习 -> 共享配置。
 await evaluate(`[...document.querySelectorAll('.v1-home-quick-item')].find((node) => node.textContent.includes('开始学习'))?.click()`)
 await sleep(700)
-record('D5：无未完成会话时开始学习进入共享配置', (await evaluate(`location.pathname`)) === '/v1/learning')
+record('D5：无未完成会话时开始学习进入共享配置', await evaluate(`location.pathname === '/v1/learning' && new URLSearchParams(location.search).get('configure') === '1' && Boolean(document.querySelector('.v1-learning-config'))`))
 
 const started = await evaluate(`(() => {
   const b = window.__VM_V1_TEST__
@@ -398,8 +398,8 @@ await evaluate(`[...document.querySelectorAll('.v1-home-quick-item')].find((node
 await sleep(450)
 await clickText('提前结束并新建', '.el-message-box button')
 await sleep(700)
-const ended = await evaluate(`({ path: location.pathname, active: window.__VM_V1_TEST__.learning.activeSession?.id ?? null })`)
-record('D5：提前结束未完成会话后进入新建配置', ended.path === '/v1/learning' && ended.active === null, JSON.stringify(ended))
+const ended = await evaluate(`({ path: location.pathname, configure: new URLSearchParams(location.search).get('configure') === '1', configVisible: Boolean(document.querySelector('.v1-learning-config')), active: window.__VM_V1_TEST__.learning.activeSession?.id ?? null })`)
+record('D5：提前结束未完成会话后进入新建配置', ended.path === '/v1/learning' && ended.configure && ended.configVisible && ended.active === null, JSON.stringify(ended))
 
 // 最近文档首页入口从头打开；普通文档库入口恢复保存位置。
 await navigate('/v1/home', 900)

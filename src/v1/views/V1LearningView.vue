@@ -1,5 +1,5 @@
 <template>
-  <section class="v1-page v1-learning-page">
+  <section class="v1-page v1-learning-page" :class="{ 'v1-a514-learning-config-page': configuring && !activeSession }">
     <header class="v1-page-head">
       <div>
         <h1>学习中心</h1>
@@ -11,7 +11,7 @@
       </div>
     </header>
 
-    <nav class="v1-learning-tabs" aria-label="学习中心分区">
+    <nav v-if="!configuring || activeSession" class="v1-learning-tabs" aria-label="学习中心分区">
       <RouterLink to="/v1/learning" class="active">学习</RouterLink>
       <RouterLink to="/v1/learning/stats">统计</RouterLink>
       <RouterLink to="/v1/learning/history">历史</RouterLink>
@@ -33,10 +33,52 @@
       </div>
     </article>
 
-    <section v-else class="v1-learning-layout">
+    <template v-else-if="!configuring">
+      <section class="v1-a514-learning-goal">
+        <div v-if="goalProgress.enabled">
+          <h3>今日目标</h3>
+          <div class="v1-a514-learning-number">{{ goalProgress.actual }} <span>/ {{ goalProgress.goal }}</span></div>
+          <div class="v1-a514-learning-bar" role="progressbar" aria-label="今日目标完成度" :aria-valuenow="Math.min(goalProgress.actual, goalProgress.goal)" :aria-valuemax="goalProgress.goal">
+            <i :style="{ width: Math.min(100, goalProgress.actual / Math.max(1, goalProgress.goal) * 100) + '%' }"></i>
+          </div>
+        </div>
+        <div v-else>
+          <h3>今日学习</h3>
+          <div class="v1-a514-learning-number">{{ goalProgress.actual }} <span>个词汇</span></div>
+        </div>
+        <div>
+          <h3>开始学习</h3>
+          <p>选择新词、到期复习或自由学习</p>
+          <button type="button" class="v1-button v1-button--primary" @click="openConfig()">开始学习</button>
+        </div>
+      </section>
+      <div class="v1-a514-mode-entries">
+        <button v-for="item in modes" :key="item.value" type="button" class="v1-a514-mode-entry" @click="openConfig(item.value)">
+          <strong>{{ item.label }}</strong>
+          <span>{{ item.description }}</span>
+          <span>{{ learning.availableCount(item.value, null) }} 个可用</span>
+        </button>
+      </div>
+      <section class="v1-a514-learning-recent">
+        <h3>最近学习</h3>
+        <div v-for="session in recentSessions" :key="session.id" class="v1-a514-recent-line">
+          <div>
+            <strong>{{ modeLabel(session.mode) }} · {{ session.notebookNameSnapshot || '全部个人词库' }}</strong>
+            <span>{{ Object.keys(session.results).length }} 个反馈 · {{ session.status === 'completed' ? '已完成' : '提前结束' }} · {{ formatDateTime(session.startedAt, session.timezoneSnapshot) }}</span>
+          </div>
+          <RouterLink class="v1-button v1-button--secondary" :to="'/v1/learning/session/' + session.id">查看</RouterLink>
+        </div>
+        <p v-if="!recentSessions.length">还没有完成的学习会话。</p>
+        <RouterLink v-else class="v1-text-button" to="/v1/learning/history">查看学习历史</RouterLink>
+      </section>
+    </template>
+
+    <section v-else class="v1-learning-layout v1-a514-config-layout">
+      <button type="button" class="v1-button v1-button--ghost v1-a514-config-back" @click="router.push('/v1/learning')">← 学习中心</button>
+      <h2 class="v1-a514-config-heading">开始学习</h2>
       <div class="v1-learning-config">
         <div class="v1-learning-section-head">
-          <h2>选择学习模式</h2>
+          <h2>学习模式</h2>
           <span>{{ availableTotal }} 个可学习词汇</span>
         </div>
         <div class="v1-learning-modes">
@@ -93,15 +135,18 @@
           <strong>{{ startError || unavailableReason }}</strong>
           <button type="button" class="v1-text-button" @click="router.push('/v1/vocabulary')">去个人词库补充释义 / 返回词库</button>
         </div>
-        <button type="button" class="v1-button v1-button--primary v1-learning-start" :disabled="!canStart" @click="start">
-          开始学习（模拟）
-        </button>
+        <div class="v1-a514-config-actions">
+          <button type="button" class="v1-button v1-button--primary v1-learning-start" :disabled="!canStart" @click="start">
+            开始学习
+          </button>
+        </div>
         <p v-if="!activeSession" class="v1-mock-note">
           队列在开始时固定；刷新后恢复。未结束的旧会话可继续或提前结束，不会自动过期。
         </p>
       </div>
 
-      <aside class="v1-learning-side">
+      <details class="v1-learning-side v1-a514-learning-preferences">
+        <summary>学习偏好与当前状态</summary>
         <section class="v1-learning-panel">
           <h2>每日目标</h2>
           <label class="v1-inline-check">
@@ -135,7 +180,7 @@
           <p>当前连续 {{ stats.currentStreak }} 天 · 最长 {{ stats.longestStreak }} 天</p>
           <RouterLink class="v1-text-button" to="/v1/learning/stats">查看完整统计 →</RouterLink>
         </section>
-      </aside>
+      </details>
     </section>
   </section>
 </template>
@@ -146,12 +191,14 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useV1LibraryStore } from '@/v1/stores/library'
 import { useV1LearningStore } from '@/v1/stores/learning'
+import { useV1ChromeStore } from '@/v1/stores/chrome'
 import type { V1LearningMode } from '@/v1/learning/types'
 
 const library = useV1LibraryStore()
 const learning = useV1LearningStore()
 const route = useRoute()
 const router = useRouter()
+const chrome = useV1ChromeStore()
 
 const modes: Array<{ value: V1LearningMode; label: string; description: string }> = [
   { value: 'new', label: '新词学习', description: '从未有有效反馈的合格词汇；随机顺序' },
@@ -181,6 +228,12 @@ const autoPlay = ref(false)
 const activeSession = computed(() => learning.activeSession)
 const goalProgress = computed(() => learning.goalProgress)
 const stats = computed(() => learning.stats)
+const configuring = computed(() => route.query.configure === '1' || typeof route.query.notebookId === 'string')
+const recentSessions = computed(() => learning.listSessions().filter(session => session.status !== 'active').slice(0, 3))
+
+function openConfig(nextMode: V1LearningMode = 'new'): void {
+  void router.push({ path: '/v1/learning', query: { configure: '1', mode: nextMode } })
+}
 
 const quantityValue = computed<number | 'all'>(() => {
   if (quantity.value === 'custom') return Number(customQuantity.value) > 0 ? Number(customQuantity.value) : 1
@@ -197,10 +250,12 @@ function availableCountFor(nextMode: V1LearningMode): number {
 
 const availableTotal = computed(() => availableCountFor('free'))
 const availableForSelection = computed(() => learning.availableCount(mode.value, scopeNotebook()))
-const canStart = computed(() => availableForSelection.value > 0 && !activeSession.value)
+const validScope = computed(() => scope.value === 'all' || Boolean(notebookId.value && library.activeNotebooks.some(notebook => notebook.id === notebookId.value)))
+const canStart = computed(() => validScope.value && availableForSelection.value > 0 && !activeSession.value)
 const unavailableReason = computed(() => {
-  if (activeSession.value || availableForSelection.value > 0) return ''
-  if (scope.value === 'notebook' && !notebookId.value) return '请选择一个有效单词本'
+  if (activeSession.value) return ''
+  if (!validScope.value) return '请选择一个有效单词本'
+  if (availableForSelection.value > 0) return ''
   return learning.noEligibleReason(mode.value, scopeNotebook())
 })
 
@@ -212,8 +267,8 @@ function modeLabel(value: V1LearningMode): string {
   return modes.find((item) => item.value === value)?.label ?? value
 }
 
-function formatDateTime(value: string): string {
-  return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: learning.preferences.timezone }).format(new Date(value))
+function formatDateTime(value: string, timezone = learning.preferences.timezone): string {
+  return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: timezone }).format(new Date(value))
 }
 
 function hydrateSettings(): void {
@@ -230,6 +285,8 @@ function hydrateSettings(): void {
   goalEnabled.value = prefs.dailyGoalEnabled
   goalCount.value = prefs.dailyGoal
   autoPlay.value = prefs.autoPlay
+  const queryMode = route.query.mode
+  mode.value = queryMode === 'due' || queryMode === 'free' ? queryMode : 'new'
   const queryNotebook = typeof route.query.notebookId === 'string' ? route.query.notebookId : ''
   if (queryNotebook && library.getNotebook(queryNotebook) && !library.getNotebook(queryNotebook)?.deletedAt) {
     scope.value = 'notebook'
@@ -288,6 +345,7 @@ function continueActive(): void {
 
 async function endActive(): Promise<void> {
   if (!activeSession.value) return
+  const sessionId = activeSession.value.id
   try {
     await ElMessageBox.confirm('提前结束会保留已产生的有效记录，剩余卡片不可继续。确认结束？', '结束会话', {
       type: 'warning',
@@ -297,13 +355,28 @@ async function endActive(): Promise<void> {
   } catch {
     return
   }
-  learning.endSession(activeSession.value.id, 'ended-by-user')
+  if (!learning.endSession(sessionId, 'ended-by-user')) {
+    ElMessage.warning('未结束：会话已变化或当前设备无操作权限')
+    return
+  }
   ElMessage.success('会话已提前结束')
+  openConfig()
 }
 
 watch([mode, scope, notebookId], () => {
   startError.value = ''
 })
+
+watch(() => route.query, () => {
+  if (route.path !== '/v1/learning') return
+  scope.value = 'all'
+  notebookId.value = ''
+  startError.value = ''
+  if (configuring.value) hydrateSettings()
+}, { deep: true })
+watch([configuring, activeSession], () => {
+  if (route.path === '/v1/learning') chrome.configure({ title: configuring.value && !activeSession.value ? '学习配置' : '学习中心' })
+}, { immediate: true })
 
 onMounted(() => {
   learning.initialize()

@@ -154,7 +154,7 @@
             <fieldset><legend>查询历史</legend><span>无独立查询历史；手动重查保留旧内容与来源</span></fieldset>
           </div>
           <button type="button" class="v1-button v1-button--secondary" @click="resetCategoryConfirm('vocabulary')">恢复词典默认</button>
-          <div class="v1-settings-debug">
+          <div v-if="isDev" class="v1-settings-debug">
             <button type="button" class="v1-text-button" @click="settings.simulateNextSaveFailure">模拟保存失败</button>
           </div>
         </section>
@@ -192,7 +192,7 @@
             <button type="button" class="v1-text-button" @click="saveLearning">重试</button>
           </div>
           <button type="button" class="v1-button v1-button--secondary" @click="resetCategoryConfirm('learning')">恢复学习默认</button>
-          <div class="v1-settings-debug">
+          <div v-if="isDev" class="v1-settings-debug">
             <button type="button" class="v1-text-button" @click="simulateLearningFailure = true">模拟学习设置保存失败</button>
           </div>
         </section>
@@ -223,7 +223,7 @@
               </select>
               <span class="v1-form-hint">与阅读器设备状态双向同步</span>
             </label>
-            <label>候选面板宽度 <input :value="documents.device.candidatePanelWidth" type="range" min="300" max="560" step="20" @input="updateDevice('candidatePanelWidth', $event)" /></label>
+            <label>候选面板宽度 <input :value="documents.device.candidatePanelWidth" type="range" min="285" max="560" step="5" aria-label="候选面板宽度" @input="updateDevice('candidatePanelWidth', $event)" /></label>
             <label><input :checked="documents.device.candidatePanelOpen" type="checkbox" @change="updateDeviceToggle('candidatePanelOpen', $event)" /> 默认展开候选面板</label>
             <label><input :checked="documents.device.highlightEnabled" type="checkbox" @change="updateDeviceToggle('highlightEnabled', $event)" /> 默认显示高亮</label>
             <p class="v1-form-hint">恢复阅读默认不清除文档位置、书签、笔记或候选。</p>
@@ -245,7 +245,7 @@
               <span>{{ categoryItem.count }} 个 · {{ formatBytes(categoryItem.bytes) }}</span>
             </div>
           </div>
-          <p class="v1-form-hint">PDF/TXT/粘贴/回收站互斥分类；回收站占用已计入，永久删除释放。初始 1GB 仅系统/原型调试，用户不能任意调大配额。</p>
+          <p class="v1-form-hint">PDF/TXT/粘贴/回收站互斥分类；回收站占用已计入，永久删除释放。初始 1GB 由系统配置，用户不能任意调大配额。</p>
           <div class="v1-data-actions">
             <RouterLink to="/v1/documents" class="v1-button v1-button--secondary">文档库</RouterLink>
             <RouterLink to="/v1/documents/trash" class="v1-button v1-button--ghost">文档回收站</RouterLink>
@@ -337,6 +337,8 @@ import { useV1TaskCenterStore } from '@/v1/tasks/store'
 import type { V1ExtractionConfig } from '@/v1/documents/types'
 import type { V1AuthChannelType } from '@/v1/account/types'
 
+const isDev = import.meta.env.DEV
+
 const account = useV1AccountStore()
 const preferences = useV1Preferences()
 const settings = useV1SettingsStore()
@@ -354,7 +356,8 @@ const categories = [
   { value: 'documents' as const, label: '文档与阅读', description: '提取默认、阅读设备偏好' },
   { value: 'data' as const, label: '数据与存储', description: '配额、导入、导出' },
 ]
-const category = ref<V1SettingsCategory>('account')
+const props = defineProps<{ initialCategory?: V1SettingsCategory }>()
+const category = ref<V1SettingsCategory>(props.initialCategory ?? 'account')
 const nicknameDraft = ref(account.currentAccount?.nickname ?? '')
 const vocabularyDraft = reactive({ ...settings.settings.vocabulary })
 const quantityMode = ref<'10' | '20' | '50' | '100' | 'all' | 'custom'>('20')
@@ -423,6 +426,7 @@ function setCategory(value: V1SettingsCategory): void {
 }
 
 function applyRouteCategory(): void {
+  if (props.initialCategory) { category.value = props.initialCategory; return }
   const value = String(route.query.category ?? '')
   if (categories.some((item) => item.value === value)) category.value = value as V1SettingsCategory
 }

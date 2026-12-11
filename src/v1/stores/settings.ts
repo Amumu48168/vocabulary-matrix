@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { accountStorageKey, getActiveAccountId } from '@/v1/account/context'
+import { canWriteAccountScope } from '@/v1/account/service'
 import { useV1Preferences } from '@/v1/stores/preferences'
 import { useV1LearningStore } from '@/v1/stores/learning'
 import { useV1DocumentStore } from '@/v1/stores/documents'
@@ -83,8 +84,9 @@ export const useV1SettingsStore = defineStore('v1-settings', () => {
   const isSaving = computed(() => saveState.value === 'saving')
 
   function persist(): boolean {
+    if (!canWriteAccountScope(accountId)) return false
     try {
-      localStorage.setItem(accountStorageKey(STORAGE_KEY), JSON.stringify(settings.value))
+      localStorage.setItem(accountStorageKey(STORAGE_KEY, accountId), JSON.stringify(settings.value))
       return true
     } catch {
       saveError.value = '设置存储写入失败（原型模拟）'
@@ -103,6 +105,12 @@ export const useV1SettingsStore = defineStore('v1-settings', () => {
       if (saveTimer) window.clearTimeout(saveTimer)
       saveTimer = window.setTimeout(() => {
         saveTimer = null
+        if (!canWriteAccountScope(accountId)) {
+          saveState.value = 'failed'
+          saveError.value = '账户或会话已失效，请重新打开设置'
+          resolve(false)
+          return
+        }
         const shouldFail = failNextSave
         failNextSave = false
         if (shouldFail) {

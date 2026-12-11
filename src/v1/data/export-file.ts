@@ -21,6 +21,12 @@ function activeDefinitions(word: V1Word): string[] {
   return word.definitions.filter((item) => !item.deletedAt).sort((a, b) => a.order - b.order).map((item) => item.text)
 }
 
+// Additive export field: keep historical columns/keys, never infer unknown legacy associations.
+function activeDefinitionDetails(word: V1Word) {
+  return word.definitions.filter((item) => !item.deletedAt).sort((a, b) => a.order - b.order)
+    .map((item) => ({ text: item.text, partOfSpeech: item.partOfSpeech }))
+}
+
 function activeNotebookNames(word: V1Word, notebooks: V1Notebook[]): string[] {
   return word.notebookLinks
     .filter((link) => !link.removedAt)
@@ -45,6 +51,7 @@ export function generateExportContent(input: {
         term: word.term,
         partOfSpeech: word.partOfSpeech,
         definitions: activeDefinitions(word),
+        definitionDetails: activeDefinitionDetails(word),
         notebooks: activeNotebookNames(word, input.notebooks),
         score: word.score,
         proficiency: word.proficiency,
@@ -60,7 +67,7 @@ export function generateExportContent(input: {
     }
     return {
       content: csvRows(
-        ['term', 'partOfSpeech', 'definitions', 'notebooks', 'score', 'proficiency', 'mastered', 'addedAt', 'sources'],
+        ['term', 'partOfSpeech', 'definitions', 'notebooks', 'score', 'proficiency', 'mastered', 'addedAt', 'sources', 'definitionDetails'],
         activeWords.map((word) => [
           word.term,
           word.partOfSpeech,
@@ -71,6 +78,7 @@ export function generateExportContent(input: {
           word.mastered ? 'true' : 'false',
           word.addedAt,
           word.sources.map((source) => `${source.title} · ${source.location}`).join(' | '),
+          JSON.stringify(activeDefinitionDetails(word)),
         ]),
       ),
       fileName: `vocabulary-words-${input.exportedAt.slice(0, 10)}.csv`,

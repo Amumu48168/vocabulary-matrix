@@ -4,14 +4,14 @@
       <RouterLink class="v1-button v1-button--primary" to="/v1/documents">返回文档库</RouterLink>
     </V1StatusState>
   </section>
-  <section v-else class="v1-page v1-reader-page" :class="{ 'is-focus': focusMode, 'is-preview': readonly }">
+  <section v-else class="v1-page v1-reader-page a514-reader" :class="{ 'is-focus': focusMode, 'is-preview': readonly, 'is-pdf': pdfControlsVisible }">
     <header class="v1-reader-toolbar">
       <div class="v1-reader-toolbar-left">
         <button type="button" class="v1-button v1-button--ghost" @click="goBack">← 文档库</button>
-        <button type="button" class="v1-icon-button" :aria-label="leftOpen ? '收起导航' : '展开导航'" @click="leftOpen = !leftOpen">☰</button>
+        <button type="button" class="v1-icon-button" :aria-label="leftOpen ? '收起导航' : '展开导航'" :aria-expanded="leftOpen && !focusMode" @click="leftOpen = !leftOpen">☰</button>
         <div class="v1-reader-title">
-          <strong>{{ doc.displayName }}</strong>
-          <span>{{ doc.kind === 'pdf' ? '模拟 PDF 页' : '网页阅读' }} · {{ doc.originalName }}</span>
+          <strong :title="doc.displayName">{{ doc.displayName }}</strong>
+          <span :title="doc.originalName">{{ doc.kind === 'pdf' ? '模拟 PDF 页' : '网页阅读' }} · {{ doc.originalName }}</span>
         </div>
       </div>
 
@@ -21,9 +21,11 @@
         <button v-if="searchQuery" type="button" class="v1-icon-button" aria-label="上一处" @click="stepSearch(-1)">↑</button>
         <button v-if="searchQuery" type="button" class="v1-icon-button" aria-label="下一处" @click="stepSearch(1)">↓</button>
         <details class="v1-reader-search-options">
-          <summary>选项</summary>
-          <label><input v-model="wholeWord" type="checkbox" /> 全词</label>
-          <label><input v-model="caseSensitive" type="checkbox" /> 区分大小写</label>
+          <summary aria-label="原文搜索选项">选项</summary>
+          <div class="a514-reader-search-menu">
+            <label><input v-model="wholeWord" type="checkbox" /> 全词</label>
+            <label><input v-model="caseSensitive" type="checkbox" /> 区分大小写</label>
+          </div>
         </details>
       </div>
 
@@ -34,14 +36,14 @@
             <label>字体 <input v-model.number="readingDraft.fontSize" type="range" min="14" max="24" @change="saveReading" /></label>
             <label>行距 <input v-model.number="readingDraft.lineHeight" type="range" min="1.4" max="2.2" step="0.05" @change="saveReading" /></label>
             <label>宽度 <input v-model.number="readingDraft.width" type="range" min="520" max="900" step="20" @change="saveReading" /></label>
-            <label>候选面板宽度 <input v-model.number="candidateWidth" type="range" min="300" max="560" step="20" @change="saveCandidateWidth" /></label>
+            <label>候选面板宽度 <input v-model.number="candidateWidth" type="range" min="285" max="560" step="5" aria-label="候选面板宽度" @change="saveCandidateWidth" /></label>
             <button type="button" class="v1-text-button" @click="resetReading">恢复默认</button>
           </div>
         </details>
-        <button type="button" class="v1-button v1-button--ghost" @click="toggleHighlight">{{ highlightEnabled ? '高亮开' : '高亮关' }}</button>
-        <button type="button" class="v1-button v1-button--ghost" @click="focusMode = !focusMode">{{ focusMode ? '退出专注' : '专注' }}</button>
+        <button type="button" class="v1-button v1-button--ghost" :aria-pressed="highlightEnabled" @click="toggleHighlight">{{ highlightEnabled ? '高亮开' : '高亮关' }}</button>
+        <button type="button" class="v1-button v1-button--ghost" :aria-pressed="focusMode" @click="focusMode = !focusMode">{{ focusMode ? '退出专注' : '专注' }}</button>
         <button type="button" class="v1-button v1-button--ghost" @click="infoOpen = true">信息</button>
-        <button type="button" class="v1-button v1-button--secondary" @click="toggleCandidates">{{ candidateOpen ? '隐藏候选' : '显示候选' }}</button>
+        <button type="button" class="v1-button v1-button--secondary" :aria-expanded="candidateOpen && !focusMode" @click="toggleCandidates">{{ candidateOpen ? '隐藏候选' : '显示候选' }}</button>
       </div>
     </header>
 
@@ -69,10 +71,10 @@
       <span class="v1-mock-note">合成模拟页；颜色不随深色反转</span>
     </div>
 
-    <div class="v1-reader-body" :style="{ '--reader-width': `${readingDraft.width}px`, '--reader-font': `${readingDraft.fontSize}px`, '--reader-line': String(readingDraft.lineHeight) }">
+    <div class="v1-reader-body" :class="{ 'has-left': leftOpen && !focusMode, 'has-candidates': candidateOpen && !focusMode }" :style="{ '--reader-width': `${readingDraft.width}px`, '--reader-font': `${readingDraft.fontSize}px`, '--reader-line': String(readingDraft.lineHeight), '--a514-candidate-width': `${candidateWidth}px` }">
       <aside v-if="leftOpen && !focusMode" class="v1-reader-left">
         <div class="v1-reader-left-tabs">
-          <button v-for="tab in leftTabs" :key="tab.value" type="button" :class="{ active: leftTab === tab.value }" @click="leftTab = tab.value">{{ tab.label }}</button>
+          <button v-for="tab in leftTabs" :key="tab.value" type="button" :class="{ active: leftTab === tab.value }" :aria-pressed="leftTab === tab.value" @click="leftTab = tab.value">{{ tab.label }}</button>
         </div>
         <div v-if="leftTab === 'outline'" class="v1-reader-left-content">
           <div v-for="entry in doc.outline" :key="`${entry.title}-${entry.pageIndex}`" class="v1-reader-outline-entry">
@@ -159,7 +161,6 @@
         :document-id="doc.id"
         :readonly="readonly"
         class="v1-reader-candidates"
-        :style="{ width: `${candidateWidth}px`, flexBasis: `${candidateWidth}px` }"
         @focus-occurrence="focusOccurrence"
       />
     </div>
@@ -183,7 +184,7 @@
           <button v-if="noteSaveError" type="button" class="v1-text-button" @click="saveNoteNow">重试保存</button>
           <button type="button" class="v1-text-button" @click="noteSaveError = false">清空错误提示</button>
         </div>
-        <details v-if="!readonly" class="v1-doc-debug">
+        <details v-if="isDev && !readonly" class="v1-doc-debug">
           <summary>调试</summary>
           <label><input v-model="noteSimulateFailure" type="checkbox" /> 下次笔记保存失败</label>
         </details>
@@ -226,6 +227,8 @@ interface PendingTextSelection {
   endOffset: number
   text: string
 }
+
+const isDev = import.meta.env.DEV
 
 const route = useRoute()
 const router = useRouter()
@@ -727,3 +730,5 @@ onBeforeUnmount(() => {
 const candidateStatusLabels = candidateLabel
 void candidateStatusLabels
 </script>
+
+<style src="../styles/a514-reader.css"></style>

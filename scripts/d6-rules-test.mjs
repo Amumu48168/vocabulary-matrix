@@ -347,6 +347,23 @@ const mergeProtection = await evaluate(`(async () => {
 })()`)
 record('D6：导入增量合并释义且保护熟练度/人工释义', mergeProtection.status === 'completed' && mergeProtection.definitions.length === 2 && mergeProtection.definitions[0] === '人工释义' && mergeProtection.score === 70 && mergeProtection.mastered === false, JSON.stringify(mergeProtection))
 
+const multiPosImport = await evaluate(`(() => {
+  const b=window.__VM_V1_TEST__, l=b.library, tc=b.taskCenter
+  const w=l.findActiveByTerm('mergeprobed6')
+  l.mergeWord(w.id,{definitions:['人工释义','人工释义'],definitionPartsOfSpeech:['adj.','adj.']})
+  const manual=l.toRow(w).partOfSpeech
+  const rows=[{term:w.term,partOfSpeech:'v.',definition:'人工释义'},{term:w.term,partOfSpeech:'v.',definition:'人工释义'}]
+  const t=tc.createImportTask({fileName:'multi-pos.csv',format:'csv',rows,targetNotebookId:null})
+  tc.advance(true);tc.advance(true)
+  const preview=tc.getDataTask(t.task.id).previewRows.map(r=>r.status)
+  const confirm=tc.confirmImportTask(t.task.id)
+  for(let i=0;i<3;i++)tc.advance(true)
+  const done=tc.getDataTask(t.task.id)
+  const counts=JSON.parse(JSON.stringify(done.resultCounts))
+  return {manual,pos:l.toRow(w).partOfSpeech,preview,counts,status:done.status,reason:done.reason,confirm:confirm.status,processedIndex:done.processedIndex,score:w.score,senses:w.definitions.map(d=>({text:d.text,pos:d.partOfSpeech})),source:w.sources.some(s=>s.title.includes('multi-pos.csv'))}
+})()`)
+record('R7.2：手动及导入同文本不同明确词性合并，重复跳过且保留来源/熟练度',multiPosImport.manual==='n. / adj.'&&multiPosImport.pos==='n. / adj. / v.'&&multiPosImport.preview.join(',')==='merge,duplicate'&&multiPosImport.confirm==='started'&&multiPosImport.status==='completed'&&multiPosImport.processedIndex===2&&multiPosImport.counts.merged===1&&multiPosImport.counts.duplicate===1&&multiPosImport.counts.added===0&&multiPosImport.counts.failed===0&&multiPosImport.counts.skipped===0&&multiPosImport.score===70&&multiPosImport.senses.length===4&&multiPosImport.source,JSON.stringify(multiPosImport))
+
 const cancelImport = await evaluate(`(async () => {
   const b = window.__VM_V1_TEST__
   const tc = b.taskCenter
@@ -378,19 +395,23 @@ const exportRules = await evaluate(`(async () => {
   const jsonDownload = tc.downloadExport(jsonTask.task.id)
   let jsonValid = false
   let jsonCount = 0
+  let senseExportValid = false
   if (jsonDownload.status === 'success') {
     const parsed = JSON.parse(jsonDownload.content)
     jsonValid = Array.isArray(parsed.rows)
     jsonCount = parsed.rows.length
+    const row = parsed.rows.find(r=>r.term==='mergeprobed6')
+    senseExportValid = row?.definitions.length===4 && row?.definitionDetails.map(d=>d.partOfSpeech).join(',')==='n.,n.,adj.,v.' && download.content.includes('definitionDetails')
   }
   tc.setTestClock('2026-12-12T02:00:00.000Z')
   const expired = tc.downloadExport(exportTask.task.id)
   const regenerated = tc.regenerateExport(exportTask.task.id)
   const historyCount = tc.dataTasks.filter((task) => task.kind === 'export').length
-  return { status: completed.status, download, jsonValid, jsonCount, expired, regenerated: regenerated.status, historyCount }
+  return { status: completed.status, download, jsonValid, jsonCount, senseExportValid, expired, regenerated: regenerated.status, historyCount }
 })()`)
 record('D6：导出实际 CSV 内容并防公式注入', exportRules.status === 'completed' && exportRules.download.status === 'success' && exportRules.download.content.includes(`"'=2+3"`), JSON.stringify({ status: exportRules.status, content: exportRules.download?.content?.slice(0, 180) }))
 record('D6：JSON 导出合法；24 小时后拒绝下载并可重新生成保留历史', exportRules.jsonValid && exportRules.expired.status === 'failed' && exportRules.regenerated === 'created' && exportRules.historyCount >= 3, JSON.stringify(exportRules))
+record('R7.2：导出新增逐释义词性明细并保留旧字段',exportRules.senseExportValid===true,JSON.stringify({senseExportValid:exportRules.senseExportValid}))
 
 const taskCenterRules = await evaluate(`(() => {
   const b = window.__VM_V1_TEST__
@@ -547,17 +568,38 @@ const importEdges = await evaluate(`(async () => {
 record('D6：失效导入目标阻止写入并标记失败', importEdges.invalidConfirm.status === 'failed' && importEdges.invalidStatus === 'failed' && importEdges.invalidWords === 0, JSON.stringify(importEdges))
 record('D6：取消后重试重新校验，不重复成功项', importEdges.retryCreated === 'created' && importEdges.totalWords === 8 && importEdges.retryCounts.added === 3 && importEdges.retryCounts.duplicate === 5, JSON.stringify(importEdges))
 
-const ownership = await evaluate(`(() => {
+const ownership = await evaluate(`(async () => {
   const b = window.__VM_V1_TEST__
   const tc = b.taskCenter
   const created = tc.createExportTask({ ranges: ['words'], format: 'csv' })
   tc.advance(true)
   tc.advance(true)
+  const oldAccount = b.account.currentAccount.id
+  const keys=['vm-v1-library-v1','vm-v1-learning-v1','vm-v1-documents-v1','vm-v1-settings-v1','vm-v1-data-tasks-v1']
+  const snapshot=id=>keys.map(key=>localStorage.getItem(key+'::'+id))
+  const pending=b.settings.setBilingualMode('bilingual')
   b.account.useFixtureForTests()
+  const newAccount=b.account.currentAccount.id
+  const oldBefore=snapshot(oldAccount), newBefore=snapshot(newAccount)
   const afterSwitch = tc.downloadExport(created.task.id)
-  return { afterSwitch }
+  b.library.addWord({term:'stale-write-probe',partOfSpeech:'n.',definitions:['旧页面迟到写入']})
+  b.learning.updatePreferences({dailyGoal:77})
+  b.documents.updateExtractionConfig({})
+  b.documents.advanceTasks()
+  tc.advance(true)
+  const pendingResult=await pending
+  const unchanged=JSON.stringify(oldBefore)===JSON.stringify(snapshot(oldAccount))&&JSON.stringify(newBefore)===JSON.stringify(snapshot(newAccount))
+  const guestBefore=snapshot('guest')
+  b.account.logout(false)
+  b.library.addWord({term:'loggedout-write-probe',partOfSpeech:'n.',definitions:['退出后写入']})
+  b.learning.updatePreferences({dailyGoal:88})
+  b.documents.updateExtractionConfig({})
+  tc.advance(true)
+  const guestUnchanged=JSON.stringify(guestBefore)===JSON.stringify(snapshot('guest'))
+  return {afterSwitch,oldAccount,newAccount,unchanged,pendingResult,guestUnchanged}
 })()`)
 record('D6：切换账户后旧导出文件所有权校验拒绝下载', ownership.afterSwitch.status === 'failed' && ownership.afterSwitch.reason.includes('所有权'), JSON.stringify(ownership))
+record('D6：旧页面迟到写入不能污染任一账户或退出后的 guest 存储',ownership.oldAccount!==ownership.newAccount&&ownership.unchanged&&ownership.pendingResult===false&&ownership.guestUnchanged,JSON.stringify(ownership))
 
 const noPasswordBind = await evaluate(`(async () => {
   const b = window.__VM_V1_TEST__

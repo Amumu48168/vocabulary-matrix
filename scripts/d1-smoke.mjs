@@ -211,7 +211,8 @@ async function main() {
     nav.join(' / '),
   )
   const initialWidth = await evaluate(`document.querySelector('.v1-sidebar-desktop')?.getBoundingClientRect().width`)
-  record('D1-AC-01 侧栏默认展开', Math.round(initialWidth) === 196, `${Math.round(initialWidth)}px`)
+  // A5.14 accepted reference: 186px expanded sidebar; replaces the provisional 196px.
+  record('D1-AC-01 侧栏默认展开（A5.14）', Math.round(initialWidth) === 186, `${Math.round(initialWidth)}px`)
   await click('.v1-sidebar-desktop button[aria-label="折叠侧栏"]')
   await sleep(300)
   const collapsedWidth = await evaluate(`document.querySelector('.v1-sidebar-desktop')?.getBoundingClientRect().width`)

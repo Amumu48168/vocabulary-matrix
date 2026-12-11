@@ -1,22 +1,16 @@
 <template>
-  <el-drawer
-    :model-value="modelValue"
-    :with-header="false"
-    :modal="false"
-    size="380px"
-    direction="rtl"
-    class="v1-drawer v1-word-drawer v1-word-detail-drawer"
-    @update:model-value="(value: boolean) => $emit('update:modelValue', value)"
-  >
+  <Teleport v-if="modelValue" to=".v1-root">
+    <aside class="v1-drawer v1-word-drawer v1-word-detail-drawer v1-a514-inline-detail" aria-label="词汇详情" @keydown.esc.stop="closeDetailOnEscape">
+      <div class="el-drawer__body">
     <div v-if="word" class="v1-drawer-inner v1-word-detail">
       <header class="v1-drawer-head">
         <div>
-          <div class="v1-page-kicker">词汇详情 · IA-V05</div>
+          <div class="v1-page-kicker">词汇详情</div>
           <h2>{{ word.term }}</h2>
-          <p>{{ word.partOfSpeech }} · {{ activePronunciations[0]?.label ?? '发音数据（模拟）' }}</p>
+          <p>{{ store.displayPartOfSpeech(word) }} · {{ activePronunciations[0]?.label ?? '发音数据（模拟）' }}</p>
           <span v-if="word.mastered" class="v1-mastered-badge">已掌握 · 五级熟练度之外</span>
         </div>
-        <button type="button" class="v1-icon-button" aria-label="关闭词汇详情" @click="$emit('update:modelValue', false)">
+        <button ref="closeButton" type="button" class="v1-icon-button" aria-label="关闭词汇详情" @click="$emit('update:modelValue', false)">
           <el-icon><Close /></el-icon>
         </button>
       </header>
@@ -55,7 +49,7 @@
               @click="toggleDefinition(definition.id)"
             >
               <span class="v1-definition-index">{{ index + 1 }}</span>
-              <span class="v1-definition-summary-text">{{ definition.text }}</span>
+              <span class="v1-definition-summary-text">{{ definition.partOfSpeech ? `${definition.partOfSpeech} · ` : "" }}{{ definition.text }}</span>
               <span class="v1-definition-badges">
                 <span v-if="definition.isSystem" class="v1-definition-badge system">系统原文</span>
                 <span v-else class="v1-definition-badge">手动</span>
@@ -63,7 +57,8 @@
               </span>
             </button>
             <div v-show="expandedDefinitionId === definition.id" class="v1-definition-body">
-              <p>{{ definition.text }}</p>
+              <span class="v1-definition-pos">词性：{{ definition.partOfSpeech ?? (definition.partOfSpeech === undefined ? "历史词级记录，未分配" : "未填写") }}</span>
+              <p class="v1-definition-text">{{ definition.text }}</p>
               <span class="v1-definition-source">
                 {{ definition.source }}<template v-if="definition.sourceSnapshot"> · 来源快照：{{ definition.sourceSnapshot }}</template>
               </span>
@@ -196,11 +191,15 @@
       </p>
     </div>
 
-    <el-dialog v-model="definitionDialog" :title="definitionTitle" width="520px" class="v1-dialog">
+    <el-dialog append-to-body v-model="definitionDialog" :title="definitionTitle" width="520px" class="v1-dialog">
       <p v-if="copyFromSnapshot" class="v1-dialog-hint">
         正在复制系统原文。保存后会新增一条手动释义，原系统释义和来源快照保持不变。
       </p>
       <p v-if="copyFromSnapshot" class="v1-source-snapshot">原始来源快照：{{ copyFromSnapshot }}</p>
+      <label class="v1-form-row">
+        <span>词性（可选）</span>
+        <input v-model="definitionPosDraft" aria-label="释义词性" placeholder="例如 n. / v." />
+      </label>
       <label class="v1-form-row">
         <span>释义</span>
         <textarea v-model="definitionDraft" rows="4" placeholder="释义文本（模拟）" />
@@ -214,7 +213,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="phraseDialog" :title="phraseEditId ? '编辑短语' : '添加短语'" width="500px" class="v1-dialog">
+    <el-dialog append-to-body v-model="phraseDialog" :title="phraseEditId ? '编辑短语' : '添加短语'" width="500px" class="v1-dialog">
       <div class="v1-form">
         <label class="v1-form-row"><span>短语</span><input v-model="phraseDraft" placeholder="例如 resilient economy" /></label>
         <label class="v1-form-row"><span>中文</span><input v-model="phraseMeaningDraft" placeholder="短语中文（模拟）" /></label>
@@ -225,7 +224,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="exampleDialog" :title="exampleEditId ? '编辑例句' : '添加例句'" width="520px" class="v1-dialog">
+    <el-dialog append-to-body v-model="exampleDialog" :title="exampleEditId ? '编辑例句' : '添加例句'" width="520px" class="v1-dialog">
       <div class="v1-form">
         <label class="v1-form-row"><span>例句</span><textarea v-model="exampleDraft" rows="3" placeholder="English sentence" /></label>
         <label class="v1-form-row"><span>中文</span><input v-model="exampleMeaningDraft" placeholder="例句翻译（模拟）" /></label>
@@ -236,7 +235,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="noteDialog" :title="noteEditId ? '编辑笔记' : '添加笔记'" width="500px" class="v1-dialog">
+    <el-dialog append-to-body v-model="noteDialog" :title="noteEditId ? '编辑笔记' : '添加笔记'" width="500px" class="v1-dialog">
       <div class="v1-form">
         <label class="v1-form-row">
           <span>分类</span>
@@ -252,7 +251,7 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="pronunciationDialog" title="添加模拟发音" width="500px" class="v1-dialog">
+    <el-dialog append-to-body v-model="pronunciationDialog" title="添加模拟发音" width="500px" class="v1-dialog">
       <p class="v1-dialog-hint">不接入真实音频服务；条目只保存描述，不伪造音标。</p>
       <label class="v1-form-row"><span>标签</span><input v-model="pronunciationDraft" placeholder="例如：模拟美式发音（正常速度 1.0x，无音频）" /></label>
       <template #footer>
@@ -260,11 +259,13 @@
         <button type="button" class="v1-button v1-button--primary" @click="savePronunciation">保存（模拟）</button>
       </template>
     </el-dialog>
-  </el-drawer>
+      </div>
+    </aside>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Close } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useV1LibraryStore } from '@/v1/stores/library'
@@ -283,6 +284,24 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   changed: []
 }>()
+
+const closeButton = ref<HTMLButtonElement | null>(null)
+let returnFocus: HTMLElement | null = null
+watch(() => props.modelValue, async (open) => {
+  if (open) {
+    returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    await nextTick()
+    if (props.modelValue) closeButton.value?.focus({ preventScroll: true })
+  } else {
+    await nextTick()
+    if (!props.modelValue && returnFocus?.isConnected) returnFocus.focus({ preventScroll: true })
+    returnFocus = null
+  }
+})
+
+function closeDetailOnEscape(): void {
+  if (!definitionDialog.value && !phraseDialog.value && !exampleDialog.value && !noteDialog.value && !pronunciationDialog.value) emit('update:modelValue', false)
+}
 
 const NOTE_CATEGORIES: V1NoteCategory[] = ['用法', '辨析', '记忆', '来源']
 
@@ -304,6 +323,11 @@ const notebookRefs = computed(() => (word.value ? store.activeNotebookRefs(word.
 const expandedDefinitionId = ref('')
 const definitionDialog = ref(false)
 const definitionDraft = ref('')
+const definitionPosDraft = ref('')
+const definitionOriginalPos = ref<string | null | undefined>(null)
+function pendingDefinitionPos(): string | null | undefined {
+  return !definitionPosDraft.value.trim() && definitionOriginalPos.value === undefined ? undefined : definitionPosDraft.value.trim() || null
+}
 const definitionEditId = ref('')
 const copyFromId = ref('')
 const copyFromSnapshot = ref('')
@@ -348,7 +372,10 @@ function openDefinitionDialog(id?: string): void {
   copyFromId.value = ''
   copyFromSnapshot.value = ''
   definitionError.value = ''
-  definitionDraft.value = id ? activeDefinitions.value.find((item) => item.id === id)?.text ?? '' : ''
+  const original = id ? activeDefinitions.value.find((item) => item.id === id) : undefined
+  definitionDraft.value = original?.text ?? ''
+  definitionOriginalPos.value = original ? original.partOfSpeech : null
+  definitionPosDraft.value = original?.partOfSpeech ?? ''
   definitionDialog.value = true
 }
 
@@ -358,6 +385,8 @@ function copyDefinition(definition: V1Definition): void {
   copyFromSnapshot.value = definition.sourceSnapshot
   definitionError.value = ''
   definitionDraft.value = definition.text
+  definitionOriginalPos.value = definition.partOfSpeech
+  definitionPosDraft.value = definition.partOfSpeech ?? ''
   definitionDialog.value = true
 }
 
@@ -366,14 +395,14 @@ function saveDefinition(): void {
   definitionError.value = ''
   let targetId = ''
   if (copyFromId.value) {
-    const created = store.copyDefinition(word.value.id, copyFromId.value, definitionDraft.value)
+    const created = store.copyDefinition(word.value.id, copyFromId.value, definitionDraft.value, pendingDefinitionPos())
     if (!created) {
       definitionError.value = '系统原文复制失败，请重新打开详情'
       return
     }
     targetId = created.id
   } else if (definitionEditId.value) {
-    const outcome = store.updateDefinition(word.value.id, definitionEditId.value, definitionDraft.value)
+    const outcome = store.updateDefinition(word.value.id, definitionEditId.value, definitionDraft.value, pendingDefinitionPos())
     if (outcome.result === 'protected') {
       definitionError.value = '系统释义原文只读，不能直接编辑；请使用复制编辑'
       return
@@ -384,7 +413,7 @@ function saveDefinition(): void {
     }
     targetId = definitionEditId.value
   } else {
-    const created = store.addDefinition(word.value.id, definitionDraft.value)
+    const created = store.addDefinition(word.value.id, definitionDraft.value, pendingDefinitionPos() ?? null)
     if (!created) {
       definitionError.value = '释义保存失败，请重试'
       return

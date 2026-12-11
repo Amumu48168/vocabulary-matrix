@@ -15,7 +15,8 @@ import {
 import { extractCandidateHits, manualCandidateHit } from '@/v1/documents/extraction'
 import { base64ToBuffer, decodeWithEncoding } from '@/v1/documents/encoding'
 import { makeUniqueId } from '@/v1/utils/id'
-import { accountIsSeeded, accountStorageKey } from '@/v1/account/context'
+import { accountIsSeeded, accountStorageKey, getActiveAccountId } from '@/v1/account/context'
+import { canWriteAccountScope } from '@/v1/account/service'
 import type {
   V1CandidateOccurrence,
   V1CandidateStatus,
@@ -167,7 +168,7 @@ function defaultReading(): V1ReadingPreferences {
 }
 
 function defaultDevice(): V1ReaderDevicePreferences {
-  return { candidatePanelOpen: true, candidatePanelWidth: 380, highlightEnabled: true, pdfZoom: 'fit-width' }
+  return { candidatePanelOpen: true, candidatePanelWidth: 285, highlightEnabled: true, pdfZoom: 'fit-width' }
 }
 
 function readDevicePreferences(): V1ReaderDevicePreferences {
@@ -210,6 +211,7 @@ function cloneReading(value: V1ReadingPreferences): V1ReadingPreferences {
 }
 
 export const useV1DocumentStore = defineStore('v1-documents', () => {
+  const accountId = getActiveAccountId()
   const library = useV1LibraryStore()
   const learning = useV1LearningStore()
   const disk = readDisk()
@@ -239,9 +241,10 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   }
 
   function persist(): boolean {
+    if (!canWriteAccountScope(accountId)) return false
     try {
       localStorage.setItem(
-        accountStorageKey(STORAGE_KEY),
+        accountStorageKey(STORAGE_KEY, accountId),
         JSON.stringify({
           version: STORAGE_VERSION,
           folders: folders.value,
@@ -1095,6 +1098,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   }
 
   function advanceTasks(): void {
+    if (!canWriteAccountScope(accountId)) return
     const justStarted = new Set<string>()
     for (const task of tasks.value) {
       if (task.status !== 'waiting') continue

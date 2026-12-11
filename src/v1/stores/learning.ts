@@ -1,7 +1,8 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { useV1LibraryStore } from '@/v1/stores/library'
-import { accountStorageKey } from '@/v1/account/context'
+import { accountStorageKey, getActiveAccountId } from '@/v1/account/context'
+import { canWriteAccountScope } from '@/v1/account/service'
 import {
   onWordPermanentlyDeleted,
   onWordRestored,
@@ -123,6 +124,7 @@ function notionName(notebookNames: string[]): string[] {
 }
 
 export const useV1LearningStore = defineStore('v1-learning', () => {
+  const accountId = getActiveAccountId()
   const library = useV1LibraryStore()
   const stored = ref<V1LearningStoredState>(readStoredState() ?? defaultState())
   const currentDeviceId = ref(deviceId())
@@ -158,8 +160,9 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
   }
 
   function persist(): boolean {
+    if (!canWriteAccountScope(accountId)) return false
     try {
-      localStorage.setItem(accountStorageKey(STORAGE_KEY), JSON.stringify(stored.value))
+      localStorage.setItem(accountStorageKey(STORAGE_KEY, accountId), JSON.stringify(stored.value))
       storageError.value = false
       return true
     } catch {
@@ -182,6 +185,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
 
   /** 统一主动衰减刷新入口；不生成反馈事件，也不改写历史时间。 */
   function reconcileDecay(atMs = nowMs()): void {
+    if (!canWriteAccountScope(accountId)) return
     let changed = false
     for (const state of Object.values(stored.value.wordStates)) {
       if (state.mastered || !state.initialized || state.pausedAt) continue
@@ -243,11 +247,12 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
   }
 
   function resetAll(): void {
+    if (!canWriteAccountScope(accountId)) return
     stored.value = defaultState()
     initialized.value = false
     currentDay.value = today()
     try {
-      localStorage.removeItem(accountStorageKey(STORAGE_KEY))
+      localStorage.removeItem(accountStorageKey(STORAGE_KEY, accountId))
     } catch {
       // ignore
     }

@@ -22,7 +22,7 @@
             />
           </th>
           <th scope="col">词汇</th>
-          <th scope="col" class="v1-score-head">熟练度</th>
+          <th scope="col" class="v1-score-head"><span>熟练度</span></th>
           <th scope="col">词性</th>
           <th scope="col">释义</th>
         </tr>
@@ -48,15 +48,16 @@
             />
           </td>
           <td class="v1-term-cell"><span class="v1-term" :title="row.term">{{ row.term }}</span></td>
-          <td class="v1-score-cell">{{ Math.round(row.score) }}%</td>
-          <td class="v1-pos">{{ row.partOfSpeech || '—' }}</td>
+          <td class="v1-score-cell"><span class="v1-a514-percent">{{ Math.round(row.score) }}%</span></td>
+          <td class="v1-pos"><span class="v1-a514-single-preview" :title="row.partOfSpeech">{{ row.partOfSpeech || '—' }}</span></td>
           <td class="v1-definition">
-            <span v-if="row.definition" :title="row.definition">{{ row.definition }}</span>
+            <span v-if="row.definition" class="v1-a514-single-preview" :title="row.definition">{{ row.definition }}</span>
             <span v-else class="v1-empty-def">待补充释义</span>
           </td>
         </tr>
       </tbody>
     </table>
+    <slot />
   </div>
 </template>
 

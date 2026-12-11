@@ -55,7 +55,7 @@ export function installV1TestBridge(pinia: Pinia): void {
     learning: useV1LearningStore(pinia),
     documents: useV1DocumentStore(pinia),
     account: useV1AccountStore(pinia),
-    useFixtureAccount: () => useV1AccountStore(pinia).useFixtureForTests(),
+    useFixtureAccount: () => useV1AccountStore(pinia).useFixtureForTests!(),
     loadStressVocabularyForTests: (count: number) => {
       const lib = useV1LibraryStore(pinia)
       lib.setPersistencePausedForTests(true)
@@ -75,7 +75,7 @@ export function installV1TestBridge(pinia: Pinia): void {
             mastered: false,
             addedAt: base.addedAt,
             deletedAt: null,
-            definitions: [{ ...base.definitions[0], id: `ux-stress-def-${suffix}`, text: `压力测试释义 ${suffix}`, deletedAt: null }],
+            definitions: [{ ...base.definitions[0], id: `ux-stress-def-${suffix}`, text: `压力测试释义 ${suffix}`, partOfSpeech: 'n.', deletedAt: null }],
             notebookLinks: [],
             sources: [],
             phrases: [],

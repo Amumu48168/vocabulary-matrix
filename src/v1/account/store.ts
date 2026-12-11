@@ -588,7 +588,7 @@ export const useV1AccountStore = defineStore('v1-account', () => {
     isAuthenticated,
     accountSessions,
     initialize,
-    useFixtureForTests,
+    ...(import.meta.env.DEV ? { useFixtureForTests } : {}),
     refresh,
     ensureSessionAlive,
     requestVerification,

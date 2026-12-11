@@ -43,19 +43,20 @@
           <option v-for="notebook in store.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
         </select>
       </label>
-      <button type="button" class="v1-button v1-button--ghost" :class="{ 'v1-filter-active': masteredOnly }" @click="masteredOnly = !masteredOnly">
+      <label class="v1-select-control v1-sort-control">
+        <span class="v1-sr-only">排序</span>
+        <select v-model="sortDirection" class="v1-a514-sort">
+          <option value="newest">添加时间 · 从新到旧</option>
+          <option value="oldest">添加时间 · 从旧到新</option>
+        </select>
+      </label>
+      <button type="button" class="v1-button v1-button--ghost v1-a514-clear" :class="{ 'v1-filter-active': masteredOnly }" @click="masteredOnly = !masteredOnly">
         仅已掌握
       </button>
       <button type="button" class="v1-button v1-button--ghost v1-clear-filter" @click="clearFilters">重置</button>
-      <button type="button" class="v1-button v1-button--ghost" @click="openTrash">回收站</button>
-      <label class="v1-select-control v1-sort-control">
-        <span class="v1-sr-only">排序</span>
-        <select v-model="sortDirection">
-          <option value="newest">添加时间 · 新 → 旧</option>
-          <option value="oldest">添加时间 · 旧 → 新</option>
-        </select>
-      </label>
-      <details class="v1-demo-panel">
+      <button type="button" class="v1-button v1-button--ghost v1-a514-clear" @click="openTrash">回收站</button>
+      <span class="v1-a514-match-count" aria-live="polite">{{ total }} 个匹配词汇</span>
+      <details v-if="isDev" class="v1-demo-panel">
         <summary>调试控制</summary>
         <div class="v1-demo-popover">
           <p>仅原型：以下切换不会连接后端，也不代表真实业务成功。</p>
@@ -88,7 +89,7 @@
         :title="sourceTotal === 0 ? '个人词库还是空的' : '没有匹配的词汇'"
         :description="
           sourceTotal === 0
-            ? '添加第一条词汇，或用调试控制查看加载、空态与错误。'
+            ? (isDev ? '添加第一条词汇，或用调试控制查看加载、空态与错误。' : '添加第一条词汇，开始积累。')
             : '尝试调整搜索或筛选条件；清除筛选后可恢复完整列表。'
         "
       >
@@ -103,13 +104,15 @@
           @open="openDrawer"
           @toggle="toggleRow"
           @toggle-page="togglePage"
-        />
+        >
+          <div class="v1-a514-load-end">
+            <span v-if="!hasMore" class="v1-load-end" role="status">已显示全部词汇</span>
+            <span v-else aria-hidden="true">继续下滑加载</span>
+          </div>
+        </V1VocabularyTable>
         <footer class="v1-table-foot">
           <span>已显示 {{ rows.length }} / {{ total }} 个词汇。</span>
-          <button v-if="hasMore" type="button" class="v1-button v1-button--secondary v1-load-more" @click="loadMore">
-            加载更多
-          </button>
-          <span v-else class="v1-load-end" role="status">已到末尾</span>
+          <button v-if="hasMore" type="button" class="v1-button v1-button--secondary v1-load-more" @click="loadMore">加载更多</button>
           <button type="button" class="v1-text-button v1-back-top" @click="scrollToTop">回到顶部 ↑</button>
         </footer>
       </div>
@@ -127,7 +130,7 @@
             <option v-for="notebook in store.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
           </select>
         </label>
-        <label class="v1-inline-check">
+        <label v-if="isDev" class="v1-inline-check">
           <input v-model="batchSimulateInvalidTarget" type="checkbox" />
           模拟目标失效（仅测试：不写入任何关系）
         </label>
@@ -212,6 +215,8 @@ import V1StatusState from '@/v1/components/common/V1StatusState.vue'
 import V1VocabularyTable from '@/v1/components/vocabulary/V1VocabularyTable.vue'
 import V1WordDetailDrawer from '@/v1/components/vocabulary/V1WordDetailDrawer.vue'
 
+const isDev = import.meta.env.DEV
+
 const PAGE_SIZE = 50
 const store = useV1LibraryStore()
 const chrome = useV1ChromeStore()
@@ -257,7 +262,7 @@ const batchDeleteStage = ref<'confirm' | 'result'>('confirm')
 const batchDeleteIds = ref<string[]>([])
 const batchDeleteTerms = ref<Array<{ id: string; term: string }>>([])
 const batchDeleteResult = ref<V1BatchResult | null>(null)
-const posOptions = V1_PART_OF_SPEECH_OPTIONS
+const posOptions = computed(() => [...new Set([...V1_PART_OF_SPEECH_OPTIONS, ...store.vocabularyRows.flatMap((row) => row.partsOfSpeech ?? [])])])
 let loadToken = 0
 
 function filterAndSort(): V1VocabularyRow[] {
@@ -265,7 +270,7 @@ function filterAndSort(): V1VocabularyRow[] {
   return store.vocabularyRows
     .filter((row) => {
       if (q && !`${row.term} ${row.definition} ${row.notebooks.map((item) => item.name).join(' ')}`.toLowerCase().includes(q)) return false
-      if (partOfSpeech.value !== 'all' && row.partOfSpeech !== partOfSpeech.value) return false
+      if (partOfSpeech.value !== 'all' && !(row.partsOfSpeech ?? [row.partOfSpeech]).includes(partOfSpeech.value)) return false
       if (proficiencyFilter.value !== 'all' && row.proficiency !== (Number(proficiencyFilter.value) as V1ProficiencyLevel)) return false
       if (notebookFilter.value !== 'all' && !row.notebooks.some((item) => item.id === notebookFilter.value)) return false
       if (masteredOnly.value && !store.getWord(row.id)?.mastered) return false

@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { accountStorageKey, getActiveAccountId } from '@/v1/account/context'
-import { peekSession } from '@/v1/account/service'
+import { canWriteAccountScope, peekSession } from '@/v1/account/service'
 import { V1_LEXICON } from '@/v1/documents/fixtures'
 import { useV1LibraryStore } from '@/v1/stores/library'
 import { useV1LearningStore } from '@/v1/stores/learning'
@@ -66,9 +66,10 @@ export const useV1TaskCenterStore = defineStore('v1-task-center', () => {
   }
 
   function persist(): boolean {
+    if (!canWriteAccountScope(accountId)) return false
     try {
       localStorage.setItem(
-        accountStorageKey(STORAGE_KEY),
+        accountStorageKey(STORAGE_KEY, accountId),
         JSON.stringify({ version: STORAGE_VERSION, tasks: dataTasks.value } satisfies DataTaskDisk),
       )
       return true
@@ -116,7 +117,7 @@ export const useV1TaskCenterStore = defineStore('v1-task-center', () => {
   }
 
   function buildPreview(rows: V1ImportRowInput[], targetNotebookId: string | null): V1ImportPreviewRow[] {
-    const seen = new Set<string>()
+    const seen = new Map<string, Set<string>>()
     const validNotebook = targetNotebookId ? library.getNotebook(targetNotebookId) : undefined
     return rows.map((input, index) => {
       const term = input.term.trim()
@@ -164,13 +165,16 @@ export const useV1TaskCenterStore = defineStore('v1-task-center', () => {
         row.reason = '目标单词本已失效'
         return row
       }
-      const key = `${normalized(term)}|${normalized(resolvedDefinition)}`
-      if (seen.has(key)) {
+      const key = JSON.stringify([normalized(term), normalized(resolvedDefinition)])
+      const pos = normalized(partOfSpeech === '—' ? '' : partOfSpeech)
+      const prior = seen.get(key) ?? new Set<string>()
+      if (pos ? prior.has(pos) : prior.size > 0) {
         row.status = 'duplicate'
-        row.reason = '本次文件内重复（词与释义一致）'
+        row.reason = '本次文件内重复（词、释义及明确词性一致）'
         return row
       }
-      seen.add(key)
+      prior.add(pos)
+      seen.set(key, prior)
       if (!active) {
         row.status = 'new'
         row.reason = lookupNote || '将新增词汇'
@@ -179,10 +183,10 @@ export const useV1TaskCenterStore = defineStore('v1-task-center', () => {
       row.existingWordId = active.id
       const existing = active.definitions
         .filter((item) => !item.deletedAt)
-        .some((item) => normalized(item.text) === normalized(resolvedDefinition))
+        .some((item) => normalized(item.text) === normalized(resolvedDefinition) && (!pos || (item.partOfSpeech !== undefined && normalized(item.partOfSpeech ?? '') === pos)))
       if (existing) {
         row.status = 'duplicate'
-        row.reason = '词库已有相同词与释义，跳过'
+        row.reason = '词库已有相同词、释义及明确词性，跳过'
       } else {
         row.status = 'merge'
         row.reason = lookupNote || '将增量合并释义，不覆盖系统/人工释义、熟练度和历史'
@@ -290,11 +294,12 @@ export const useV1TaskCenterStore = defineStore('v1-task-center', () => {
       wordId = created.wordId
       outcome = 'added'
     } else {
+      const pos = normalized(row.partOfSpeech === '—' ? '' : row.partOfSpeech)
       const hasDefinition = active.definitions
         .filter((item) => !item.deletedAt)
-        .some((item) => normalized(item.text) === normalized(definition))
+        .some((item) => normalized(item.text) === normalized(definition) && (!pos || (item.partOfSpeech !== undefined && normalized(item.partOfSpeech ?? '') === pos)))
       if (hasDefinition) return 'duplicate'
-      library.addDefinition(active.id, definition)
+      library.addDefinition(active.id, definition, row.partOfSpeech)
       if (task.targetNotebookId) library.addWordToNotebook(active.id, task.targetNotebookId)
     }
     library.addSource(wordId, {
@@ -333,7 +338,7 @@ export const useV1TaskCenterStore = defineStore('v1-task-center', () => {
   }
 
   function advance(force = false): void {
-    if (!autoAdvance.value && !force) return
+    if ((!autoAdvance.value && !force) || !canWriteAccountScope(accountId)) return
     const currentAccount = getActiveAccountId()
     for (const task of dataTasks.value) {
       if (task.accountId !== currentAccount) continue
