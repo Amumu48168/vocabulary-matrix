@@ -7,7 +7,7 @@
         <div>
           <div class="v1-page-kicker">词汇详情</div>
           <h2>{{ word.term }}</h2>
-          <p>{{ word.partOfSpeech }} · {{ activePronunciations[0]?.label ?? '发音数据（模拟）' }}</p>
+          <p>{{ store.displayPartOfSpeech(word) }} · {{ activePronunciations[0]?.label ?? '发音数据（模拟）' }}</p>
           <span v-if="word.mastered" class="v1-mastered-badge">已掌握 · 五级熟练度之外</span>
         </div>
         <button ref="closeButton" type="button" class="v1-icon-button" aria-label="关闭词汇详情" @click="$emit('update:modelValue', false)">
@@ -49,7 +49,7 @@
               @click="toggleDefinition(definition.id)"
             >
               <span class="v1-definition-index">{{ index + 1 }}</span>
-              <span class="v1-definition-summary-text">{{ definition.text }}</span>
+              <span class="v1-definition-summary-text">{{ definition.partOfSpeech ? `${definition.partOfSpeech} · ` : "" }}{{ definition.text }}</span>
               <span class="v1-definition-badges">
                 <span v-if="definition.isSystem" class="v1-definition-badge system">系统原文</span>
                 <span v-else class="v1-definition-badge">手动</span>
@@ -57,6 +57,7 @@
               </span>
             </button>
             <div v-show="expandedDefinitionId === definition.id" class="v1-definition-body">
+              <p>词性：{{ definition.partOfSpeech ?? (definition.partOfSpeech === undefined ? "历史词级记录，未分配" : "未填写") }}</p>
               <p>{{ definition.text }}</p>
               <span class="v1-definition-source">
                 {{ definition.source }}<template v-if="definition.sourceSnapshot"> · 来源快照：{{ definition.sourceSnapshot }}</template>
@@ -196,6 +197,10 @@
       </p>
       <p v-if="copyFromSnapshot" class="v1-source-snapshot">原始来源快照：{{ copyFromSnapshot }}</p>
       <label class="v1-form-row">
+        <span>词性（可选）</span>
+        <input v-model="definitionPosDraft" aria-label="释义词性" placeholder="例如 n. / v." />
+      </label>
+      <label class="v1-form-row">
         <span>释义</span>
         <textarea v-model="definitionDraft" rows="4" placeholder="释义文本（模拟）" />
       </label>
@@ -318,6 +323,11 @@ const notebookRefs = computed(() => (word.value ? store.activeNotebookRefs(word.
 const expandedDefinitionId = ref('')
 const definitionDialog = ref(false)
 const definitionDraft = ref('')
+const definitionPosDraft = ref('')
+const definitionOriginalPos = ref<string | null | undefined>(null)
+function pendingDefinitionPos(): string | null | undefined {
+  return !definitionPosDraft.value.trim() && definitionOriginalPos.value === undefined ? undefined : definitionPosDraft.value.trim() || null
+}
 const definitionEditId = ref('')
 const copyFromId = ref('')
 const copyFromSnapshot = ref('')
@@ -362,7 +372,10 @@ function openDefinitionDialog(id?: string): void {
   copyFromId.value = ''
   copyFromSnapshot.value = ''
   definitionError.value = ''
-  definitionDraft.value = id ? activeDefinitions.value.find((item) => item.id === id)?.text ?? '' : ''
+  const original = id ? activeDefinitions.value.find((item) => item.id === id) : undefined
+  definitionDraft.value = original?.text ?? ''
+  definitionOriginalPos.value = original ? original.partOfSpeech : null
+  definitionPosDraft.value = original?.partOfSpeech ?? ''
   definitionDialog.value = true
 }
 
@@ -372,6 +385,8 @@ function copyDefinition(definition: V1Definition): void {
   copyFromSnapshot.value = definition.sourceSnapshot
   definitionError.value = ''
   definitionDraft.value = definition.text
+  definitionOriginalPos.value = definition.partOfSpeech
+  definitionPosDraft.value = definition.partOfSpeech ?? ''
   definitionDialog.value = true
 }
 
@@ -380,14 +395,14 @@ function saveDefinition(): void {
   definitionError.value = ''
   let targetId = ''
   if (copyFromId.value) {
-    const created = store.copyDefinition(word.value.id, copyFromId.value, definitionDraft.value)
+    const created = store.copyDefinition(word.value.id, copyFromId.value, definitionDraft.value, pendingDefinitionPos())
     if (!created) {
       definitionError.value = '系统原文复制失败，请重新打开详情'
       return
     }
     targetId = created.id
   } else if (definitionEditId.value) {
-    const outcome = store.updateDefinition(word.value.id, definitionEditId.value, definitionDraft.value)
+    const outcome = store.updateDefinition(word.value.id, definitionEditId.value, definitionDraft.value, pendingDefinitionPos())
     if (outcome.result === 'protected') {
       definitionError.value = '系统释义原文只读，不能直接编辑；请使用复制编辑'
       return
@@ -398,7 +413,7 @@ function saveDefinition(): void {
     }
     targetId = definitionEditId.value
   } else {
-    const created = store.addDefinition(word.value.id, definitionDraft.value)
+    const created = store.addDefinition(word.value.id, definitionDraft.value, pendingDefinitionPos() ?? null)
     if (!created) {
       definitionError.value = '释义保存失败，请重试'
       return

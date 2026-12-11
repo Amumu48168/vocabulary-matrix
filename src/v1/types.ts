@@ -15,6 +15,8 @@ export interface V1VocabularyRow {
   id: string
   term: string
   partOfSpeech: string
+  /** Effective individual POS values; optional for legacy mock rows. */
+  partsOfSpeech?: string[]
   definition: string
   notebooks: V1NotebookRef[]
   addedAt: string
@@ -76,6 +78,8 @@ export interface V1TaskItem {
 export interface V1Definition {
   id: string
   text: string
+  /** undefined: historical attribution unknown; null: explicitly no POS. */
+  partOfSpeech?: string | null
   source: string
   order: number
   deletedAt: string | null

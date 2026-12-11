@@ -281,6 +281,52 @@ async function main() {
   })()`)
   record('UX：词库继续使用账户命名空间隔离', Boolean(isolation.accountId) && isolation.keys.includes(`vm-v1-library-v1::${isolation.accountId}`) && isolation.currentKey > 0, JSON.stringify(isolation))
 
+  // R7.1: additive sense metadata, old records unchanged; real store and rendered rows.
+  const posProbe = await evaluate(`(() => {
+    const l=window.__VM_V1_TEST__.library
+    const created=l.addWord({term:'uxposprobe',partOfSpeech:'n.',definitions:['名词释义'],notebookId:'v1-nb-academic'})
+    const w=l.getWord(created.wordId)
+    const verb=l.addDefinition(w.id,'动词释义','v.')
+    const unknown=l.addDefinition(w.id,'无词性释义',null)
+    const duplicate=l.addDefinition(w.id,'另一名词释义','n.')
+    const before=l.toRow(w)
+    const original=w.definitions[0]
+    const copied=l.copyDefinition(w.id,original.id)
+    const copyOK=copied.partOfSpeech==='n.'&&copied.sourceSnapshot===original.sourceSnapshot&&copied.copiedFromId===original.id
+    l.softDeleteDefinition(w.id,verb.id)
+    const deleted=l.toRow(w).partOfSpeech
+    l.restoreDefinition(w.id,verb.id)
+    const restored=l.toRow(w).partOfSpeech
+    const legacy=l.addWord({term:'uxposlegacy',partOfSpeech:'adj.',definitions:['旧一','旧二']})
+    const old=l.getWord(legacy.wordId)
+    const legacyOK=old.definitions.every(d=>d.partOfSpeech===undefined)&&l.toRow(old).partOfSpeech==='adj.'
+    const protectedWord=l.activeWords.find(w=>w.definitions.some(d=>d.isSystem))
+    const system=protectedWord.definitions.find(d=>d.isSystem)
+    const protectedResult=l.updateDefinition(protectedWord.id,system.id,'不可修改','v.')
+    return {id:w.id,before,deleted,restored,copyOK,legacyOK,protectedResult,unknown:unknown.partOfSpeech,duplicate:duplicate.partOfSpeech}
+  })()`)
+  record('R7.1：真实逐释义词性聚合去重且空词性保留',posProbe.before.partOfSpeech==='n. / v.'&&posProbe.before.partsOfSpeech.length===2&&posProbe.before.definition.includes('无词性释义')&&posProbe.unknown===null,JSON.stringify(posProbe))
+  record('R7.1：删除恢复词性、复制来源及系统保护、旧数据兼容',posProbe.deleted==='n.'&&posProbe.restored==='n. / v.'&&posProbe.copyOK&&posProbe.legacyOK&&posProbe.protectedResult.result==='protected',JSON.stringify(posProbe))
+  await setInput('.v1-topbar-search input','uxposprobe')
+  await sleep(450)
+  const posRow=await evaluate(`({rows:document.querySelectorAll('.v1-library-table tbody tr').length,pos:document.querySelector('.v1-library-table tbody .v1-pos')?.textContent?.trim()})`)
+  record('R7.1：多词性只显示一行且聚合词性',posRow.rows===1&&posRow.pos==='n. / v.',JSON.stringify(posRow))
+  const setPos = async value => evaluate(`(() => {const el=document.querySelector('.v1-select-control select');if(!el)return false;el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));return true})()`)
+  await setPos('n.')
+  await sleep(350)
+  const nounRows=await evaluate(`document.querySelectorAll('.v1-library-table tbody tr').length`)
+  await setPos('v.')
+  await sleep(350)
+  const verbRows=await evaluate(`document.querySelectorAll('.v1-library-table tbody tr').length`)
+  await setPos('adj.')
+  await sleep(350)
+  const unrelatedRows=await evaluate(`document.querySelectorAll('.v1-library-table tbody tr').length`)
+  record('R7.1：全词性筛选命中同一个词且不误命中',nounRows===1&&verbRows===1&&unrelatedRows===0,JSON.stringify({nounRows,verbRows,unrelatedRows}))
+  await setPos('all')
+  await setInput('.v1-topbar-search input','')
+  await evaluate(`window.__VM_V1_TEST__.library.resetSeed()`)
+  await sleep(500)
+
   const stressCount = await evaluate(`window.__VM_V1_TEST__.loadStressVocabularyForTests(50000)`)
   const started = Date.now()
   await evaluate(`document.querySelector('a[href="/v1/vocabulary"]')?.click()`)

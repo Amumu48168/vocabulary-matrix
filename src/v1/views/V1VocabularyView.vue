@@ -260,7 +260,7 @@ const batchDeleteStage = ref<'confirm' | 'result'>('confirm')
 const batchDeleteIds = ref<string[]>([])
 const batchDeleteTerms = ref<Array<{ id: string; term: string }>>([])
 const batchDeleteResult = ref<V1BatchResult | null>(null)
-const posOptions = V1_PART_OF_SPEECH_OPTIONS
+const posOptions = computed(() => [...new Set([...V1_PART_OF_SPEECH_OPTIONS, ...store.vocabularyRows.flatMap((row) => row.partsOfSpeech ?? [])])])
 let loadToken = 0
 
 function filterAndSort(): V1VocabularyRow[] {
@@ -268,7 +268,7 @@ function filterAndSort(): V1VocabularyRow[] {
   return store.vocabularyRows
     .filter((row) => {
       if (q && !`${row.term} ${row.definition} ${row.notebooks.map((item) => item.name).join(' ')}`.toLowerCase().includes(q)) return false
-      if (partOfSpeech.value !== 'all' && row.partOfSpeech !== partOfSpeech.value) return false
+      if (partOfSpeech.value !== 'all' && !(row.partsOfSpeech ?? [row.partOfSpeech]).includes(partOfSpeech.value)) return false
       if (proficiencyFilter.value !== 'all' && row.proficiency !== (Number(proficiencyFilter.value) as V1ProficiencyLevel)) return false
       if (notebookFilter.value !== 'all' && !row.notebooks.some((item) => item.id === notebookFilter.value)) return false
       if (masteredOnly.value && !store.getWord(row.id)?.mastered) return false

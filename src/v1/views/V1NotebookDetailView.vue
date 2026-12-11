@@ -47,7 +47,7 @@
             >
               <td class="v1-term-cell"><span class="v1-term" :title="item.word.term">{{ item.word.term }}</span></td>
               <td class="v1-score-cell"><span class="v1-a514-percent">{{ Math.round(item.word.score) }}%</span></td>
-              <td class="v1-pos">{{ item.word.partOfSpeech || '—' }}</td>
+              <td class="v1-pos"><span class="v1-a514-single-preview" :title="store.displayPartOfSpeech(item.word)">{{ store.displayPartOfSpeech(item.word) }}</span></td>
               <td class="v1-definition">
                 <span v-if="definitionOf(item.word.id)" :title="definitionOf(item.word.id)">{{ definitionOf(item.word.id) }}</span>
                 <span v-else class="v1-empty-def">待补充释义</span>
@@ -71,7 +71,7 @@
       <div class="v1-notebook-manage-list">
         <div v-for="(item, index) in allLinkedWords" :key="item.word.id" class="v1-notebook-manage-row">
           <strong>{{ item.word.term }}</strong>
-          <span>{{ item.word.partOfSpeech }}</span>
+          <span>{{ store.displayPartOfSpeech(item.word) }}</span>
           <span class="v1-notebook-manage-def">{{ definitionOf(item.word.id) }}</span>
           <button type="button" class="v1-text-button" :disabled="index === 0" aria-label="上移" @click="store.moveNotebookWord(notebook.id, item.word.id, -1)">↑</button>
           <button type="button" class="v1-text-button" :disabled="index === allLinkedWords.length - 1" aria-label="下移" @click="store.moveNotebookWord(notebook.id, item.word.id, 1)">↓</button>
@@ -93,7 +93,7 @@
           class="v1-candidate"
           @click="addWordToNotebook(word.id)"
         >
-          <span><strong>{{ word.term }}</strong><em>{{ word.partOfSpeech }}</em></span>
+          <span><strong>{{ word.term }}</strong><em>{{ store.displayPartOfSpeech(word) }}</em></span>
           <span>{{ firstDefinition(word.id) || '待补充释义' }}</span>
           <span class="v1-text-button">添加</span>
         </button>
@@ -203,7 +203,7 @@ const addCandidates = computed(() => {
   const q = addQuery.value.trim().toLowerCase()
   return store.activeWords
     .filter((word) => !linkedIds.value.has(word.id))
-    .filter((word) => !q || `${word.term} ${word.partOfSpeech}`.toLowerCase().includes(q))
+    .filter((word) => !q || `${word.term} ${store.displayPartOfSpeech(word)}`.toLowerCase().includes(q))
     .slice(0, 30)
 })
 
