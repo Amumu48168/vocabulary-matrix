@@ -72,6 +72,15 @@ const inspectGeometry = function inspectA514Geometry(name) {
   result.readerSearchMenu=one('.a514-reader-search-menu');
   result.readerSettingsControls=many('.v1-reader-settings-panel input, .v1-reader-settings-panel button');
   result.readerSearchControls=many('.a514-reader-search-menu input');
+  result.readerSearchField=one('.v1-reader-search');
+  result.readerSearchTrigger=one('.v1-reader-search-options > summary');
+  result.readerSearchNavigation=many('.v1-reader-toolbar-center > .v1-icon-button');
+  result.readerSearchCount=document.querySelector('.v1-reader-search-count')?.textContent?.trim() ?? '';
+  result.readerSearchHits=document.querySelectorAll('.v1-read-text .v1-search-hit').length;
+  result.readerSearchClickable=[...document.querySelectorAll('.a514-reader-search-menu input')].map(el=>{
+    const b=el.getBoundingClientRect();
+    return b.width>0&&b.height>0&&el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
+  });
   result.columns=many('.v1-library-table thead th');
   result.cards=many('.v1-notebook-card');
   result.categories=many('.v1-settings-nav button');
@@ -124,6 +133,7 @@ function verifyGeometry(m) {
     check('narrow reader starts with panels closed',!r.readerLeft&&!r.readerRight&&visible(r.readerMain),r.readerMain)
     check('narrow reader toolbar controls accessible',m.pageOverflow<=1&&m.readerActions.length===5&&m.readerActions.every(visible),m.readerActions)
     check('closed reader menus hidden',m.readerSettings?.display==='none'&&m.readerSearchMenu?.display==='none',{settings:m.readerSettings,search:m.readerSearchMenu})
+    check('narrow original-text search entry visible',visible(m.readerSearchField)&&visible(m.readerSearchTrigger),{field:m.readerSearchField,trigger:m.readerSearchTrigger})
   }
   if (m.name==='53-reader-390-settings.png') {
     check('open reader settings fully accessible',visible(m.readerSettings)&&m.readerSettingsControls.length===5&&m.readerSettingsControls.every(visible)&&m.pageOverflow<=1,{panel:m.readerSettings,controls:m.readerSettingsControls})
@@ -131,6 +141,10 @@ function verifyGeometry(m) {
   if (m.name==='54-reader-390-search-options.png') {
     check('open reader search options fully accessible',visible(m.readerSearchMenu)&&m.readerSearchControls.length===2&&m.readerSearchControls.every(visible)&&m.pageOverflow<=1,{panel:m.readerSearchMenu,controls:m.readerSearchControls})
     check('settings hidden again after closing',m.readerSettings?.display==='none',m.readerSettings)
+    check('search options receive pointer hit',m.readerSearchClickable.length===2&&m.readerSearchClickable.every(Boolean),m.readerSearchClickable)
+  }
+  if (m.name==='55-reader-390-search.png') {
+    check('narrow actual original-text matches and navigation accessible',m.readerSearchHits>0&&/^1\\/[1-9]\\d*$/.test(m.readerSearchCount)&&visible(m.readerSearchField)&&visible(m.readerSearchTrigger)&&m.readerSearchNavigation.length===2&&m.readerSearchNavigation.every(visible)&&m.pageOverflow<=1,{hits:m.readerSearchHits,count:m.readerSearchCount,nav:m.readerSearchNavigation})
   }
   if (/^16-setting-[1-6]\.png$/.test(m.name) && w===1440) check('settings content near 915px',near(r.settingsContent?.w,915,8),r.settingsContent)
   if (['24-import.png','22-export.png'].includes(m.name)) {
@@ -298,6 +312,12 @@ if (!(await clickText('选项','.v1-reader-search-options > summary'))) throw ne
 await sleep(250)
 await shot('54-reader-390-search-options.png')
 await clickText('选项','.v1-reader-search-options > summary')
+// Choose a word from the actual fixture, not a fabricated or static result.
+const mobileSearchTerm=await evaluate(`document.querySelector('.v1-read-text')?.textContent?.match(/[A-Za-z]{3,}/)?.[0] ?? ''`)
+if (!mobileSearchTerm || !(await setInput('.v1-reader-search',mobileSearchTerm))) throw new Error('缺少真实原文搜索夹具')
+await sleep(300)
+await shot('55-reader-390-search.png')
+await setInput('.v1-reader-search','')
 await viewport(1440,900)
 await navigate('/v1/documents/v1-doc-economist/reader',1100)
 await evaluate(`window.__VM_V1_TEST__.preferences.setTheme('dark')`)

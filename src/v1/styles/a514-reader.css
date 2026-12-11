@@ -101,7 +101,8 @@ html[data-v1-active] .a514-reader:not(.is-pdf) .v1-read-page { max-width:min(100
   html[data-v1-active] .v1-reader-page.a514-reader { padding:8px!important; gap:6px; }
   html[data-v1-active] .a514-reader .v1-reader-toolbar { gap:6px; }
   html[data-v1-active] .a514-reader .v1-reader-toolbar-left { flex-basis:100%; }
-  html[data-v1-active] .a514-reader .v1-reader-toolbar-center { flex-basis:100%; order:1; }
+  /* Override the legacy <=560px display:none: search remains a required entry. */
+  html[data-v1-active] .a514-reader .v1-reader-toolbar-center { display:flex; flex-basis:100%; order:1; }
   html[data-v1-active] .a514-reader .v1-reader-toolbar-right { flex:1 1 100%; flex-wrap:wrap; order:2; justify-content:flex-start; }
   html[data-v1-active] .a514-reader .v1-reader-toolbar-right .v1-button { display:inline-flex; }
   html[data-v1-active] .a514-reader .v1-reader-settings-panel { left:0; right:auto; }
