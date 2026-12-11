@@ -129,7 +129,7 @@ async function main() {
       active: document.documentElement.getAttribute('data-v1-active'),
     }
   })()`)
-  record('UX：全局壳层为 A5.14 玻璃与 196px 侧栏', shellInfo.sidebar === 196 && shellInfo.backdrop !== 'none' && shellInfo.border !== '0px' && shellInfo.noiseOpacity !== '0' && shellInfo.active !== null, JSON.stringify(shellInfo))
+  record('UX：全局壳层为 A5.14 玻璃与 186px 侧栏', shellInfo.sidebar === 186 && shellInfo.backdrop !== 'none' && shellInfo.border !== '0px' && shellInfo.noiseOpacity !== '0' && shellInfo.active !== null, JSON.stringify(shellInfo))
   record('UX-CR-01：一级导航统一称单词本', shellInfo.nav.includes('单词本') && !shellInfo.nav.some((label) => label.includes('笔记本')), shellInfo.nav.join(' / '))
 
   const table = await evaluate(`(() => {
@@ -139,13 +139,15 @@ async function main() {
     const cells = [...(first?.querySelectorAll('td') ?? [])]
     const term = first?.querySelector('.v1-term')
     const score = first?.querySelector('.v1-score-cell')?.textContent?.trim()
+    const definition = first?.querySelector('.v1-definition > span') ?? first?.querySelector('.v1-definition')
     return {
       headers,
       rows: rows.length,
       rowHeight: Math.round(first?.getBoundingClientRect().height ?? 0),
       cells: cells.length,
-      whiteSpace: first ? getComputedStyle(first.querySelector('.v1-definition')).whiteSpace : '',
-      overflow: first ? getComputedStyle(first.querySelector('.v1-definition')).overflow : '',
+      whiteSpace: definition ? getComputedStyle(definition).whiteSpace : '',
+      overflow: definition ? getComputedStyle(definition).overflow : '',
+      ellipsis: definition ? getComputedStyle(definition).textOverflow : '',
       termTitle: term?.getAttribute('title') ?? '',
       score,
       scoreAria: first?.getAttribute('aria-label') ?? '',
@@ -153,7 +155,7 @@ async function main() {
     }
   })()`)
   record('UX-CR-02/03：词库恰四业务列并保留复选列', table.headers.length === 5 && table.headers.join('|') === '|词汇|熟练度|词性|释义', JSON.stringify(table.headers))
-  record('UX-CR-03：46px 单行省略且熟练度显示 N%', table.rowHeight === 46 && table.cells === 5 && table.whiteSpace === 'nowrap' && table.overflow === 'hidden' && /^\d+%$/.test(table.score) && table.termTitle.length > 0, JSON.stringify({ rowHeight: table.rowHeight, cells: table.cells, score: table.score, termTitle: table.termTitle }))
+  record('UX-CR-03：46px 单行省略且熟练度显示 N%', table.rowHeight === 46 && table.cells === 5 && table.whiteSpace === 'nowrap' && table.overflow === 'hidden' && table.ellipsis === 'ellipsis' && /^\d+%$/.test(table.score) && table.termTitle.length > 0, JSON.stringify({ rowHeight: table.rowHeight, cells: table.cells, score: table.score, termTitle: table.termTitle, whiteSpace: table.whiteSpace, overflow: table.overflow, ellipsis: table.ellipsis }))
   record('UX-CR-04：词库无用户可见分页', !table.pagination && table.rows === 50, `rows=${table.rows}; pagination=${table.pagination}`)
 
   const aggregate = await evaluate(`(() => {
@@ -252,12 +254,15 @@ async function main() {
       return 0.2126 * convert(r) + 0.7152 * convert(g) + 0.0722 * convert(b)
     }
     const fg = parse(style.color)
-    const bg = parse(style.backgroundImage || '') // approximate fallback; compute against endpoint token below
-    const fallback = [56, 189, 248]
-    const light = luminance(fg)
-    const dark = luminance(bg.length >= 3 ? bg.slice(0, 3) : fallback)
-    const ratio = (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05)
-    return { color: style.color, background: style.backgroundImage, backdrop: content.backdropFilter || content.webkitBackdropFilter, border: content.borderTopWidth, contrast: Number(ratio.toFixed(2)) }
+    // Parse RGB stops, not the leading 135deg gradient angle.
+    const stops = Array.from(style.backgroundImage.matchAll(/rgb\\([^)]*\\)/g), match => parse(match[0]))
+    const fgLuminance = luminance(fg)
+    const ratios = stops.map(stop => {
+      const bgLuminance = luminance(stop)
+      return (Math.max(fgLuminance, bgLuminance) + 0.05) / (Math.min(fgLuminance, bgLuminance) + 0.05)
+    })
+    const ratio = stops.length === 2 && stops.every(stop => stop.length === 3) ? Math.min(...ratios) : 0
+    return { color: style.color, background: style.backgroundImage, backdrop: content.backdropFilter || content.webkitBackdropFilter, border: content.borderTopWidth, contrast: Number(ratio.toFixed(2)), stops, ratios }
   })()`)
   record('UX：主按钮深色文字在浅蓝 CTA 上≥4.5:1 且壳层为玻璃', glass.contrast >= 4.5 && glass.backdrop !== 'none' && glass.border !== '0px', JSON.stringify(glass))
 
