@@ -56,7 +56,7 @@
         <button v-for="item in modes" :key="item.value" type="button" class="v1-a514-mode-entry" @click="openConfig(item.value)">
           <strong>{{ item.label }}</strong>
           <span>{{ item.description }}</span>
-          <span>{{ availableCountFor(item.value) }} 个可用</span>
+          <span>{{ learning.availableCount(item.value, null) }} 个可用</span>
         </button>
       </div>
       <section class="v1-a514-learning-recent">
@@ -64,7 +64,7 @@
         <div v-for="session in recentSessions" :key="session.id" class="v1-a514-recent-line">
           <div>
             <strong>{{ modeLabel(session.mode) }} · {{ session.notebookNameSnapshot || '全部个人词库' }}</strong>
-            <span>{{ Object.keys(session.results).length }} 个反馈 · {{ session.status === 'completed' ? '已完成' : '提前结束' }} · {{ formatDateTime(session.startedAt) }}</span>
+            <span>{{ Object.keys(session.results).length }} 个反馈 · {{ session.status === 'completed' ? '已完成' : '提前结束' }} · {{ formatDateTime(session.startedAt, session.timezoneSnapshot) }}</span>
           </div>
           <RouterLink class="v1-button v1-button--secondary" :to="'/v1/learning/session/' + session.id">查看</RouterLink>
         </div>
@@ -250,10 +250,12 @@ function availableCountFor(nextMode: V1LearningMode): number {
 
 const availableTotal = computed(() => availableCountFor('free'))
 const availableForSelection = computed(() => learning.availableCount(mode.value, scopeNotebook()))
-const canStart = computed(() => availableForSelection.value > 0 && !activeSession.value)
+const validScope = computed(() => scope.value === 'all' || Boolean(notebookId.value && library.activeNotebooks.some(notebook => notebook.id === notebookId.value)))
+const canStart = computed(() => validScope.value && availableForSelection.value > 0 && !activeSession.value)
 const unavailableReason = computed(() => {
-  if (activeSession.value || availableForSelection.value > 0) return ''
-  if (scope.value === 'notebook' && !notebookId.value) return '请选择一个有效单词本'
+  if (activeSession.value) return ''
+  if (!validScope.value) return '请选择一个有效单词本'
+  if (availableForSelection.value > 0) return ''
   return learning.noEligibleReason(mode.value, scopeNotebook())
 })
 
@@ -265,8 +267,8 @@ function modeLabel(value: V1LearningMode): string {
   return modes.find((item) => item.value === value)?.label ?? value
 }
 
-function formatDateTime(value: string): string {
-  return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: learning.preferences.timezone }).format(new Date(value))
+function formatDateTime(value: string, timezone = learning.preferences.timezone): string {
+  return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short', timeZone: timezone }).format(new Date(value))
 }
 
 function hydrateSettings(): void {
@@ -284,7 +286,7 @@ function hydrateSettings(): void {
   goalCount.value = prefs.dailyGoal
   autoPlay.value = prefs.autoPlay
   const queryMode = route.query.mode
-  if (queryMode === 'new' || queryMode === 'due' || queryMode === 'free') mode.value = queryMode
+  mode.value = queryMode === 'due' || queryMode === 'free' ? queryMode : 'new'
   const queryNotebook = typeof route.query.notebookId === 'string' ? route.query.notebookId : ''
   if (queryNotebook && library.getNotebook(queryNotebook) && !library.getNotebook(queryNotebook)?.deletedAt) {
     scope.value = 'notebook'
@@ -367,11 +369,10 @@ watch([mode, scope, notebookId], () => {
 
 watch(() => route.query, () => {
   if (route.path !== '/v1/learning') return
-  if (configuring.value) {
-    scope.value = 'all'
-    notebookId.value = ''
-    hydrateSettings()
-  }
+  scope.value = 'all'
+  notebookId.value = ''
+  startError.value = ''
+  if (configuring.value) hydrateSettings()
 }, { deep: true })
 watch([configuring, activeSession], () => {
   if (route.path === '/v1/learning') chrome.configure({ title: configuring.value && !activeSession.value ? '学习配置' : '学习中心' })
