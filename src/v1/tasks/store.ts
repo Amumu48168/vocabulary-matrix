@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { accountStorageKey, getActiveAccountId } from '@/v1/account/context'
-import { peekSession } from '@/v1/account/service'
+import { canWriteAccountScope, peekSession } from '@/v1/account/service'
 import { V1_LEXICON } from '@/v1/documents/fixtures'
 import { useV1LibraryStore } from '@/v1/stores/library'
 import { useV1LearningStore } from '@/v1/stores/learning'
@@ -66,9 +66,10 @@ export const useV1TaskCenterStore = defineStore('v1-task-center', () => {
   }
 
   function persist(): boolean {
+    if (!canWriteAccountScope(accountId)) return false
     try {
       localStorage.setItem(
-        accountStorageKey(STORAGE_KEY),
+        accountStorageKey(STORAGE_KEY, accountId),
         JSON.stringify({ version: STORAGE_VERSION, tasks: dataTasks.value } satisfies DataTaskDisk),
       )
       return true
@@ -337,7 +338,7 @@ export const useV1TaskCenterStore = defineStore('v1-task-center', () => {
   }
 
   function advance(force = false): void {
-    if (!autoAdvance.value && !force) return
+    if ((!autoAdvance.value && !force) || !canWriteAccountScope(accountId)) return
     const currentAccount = getActiveAccountId()
     for (const task of dataTasks.value) {
       if (task.accountId !== currentAccount) continue

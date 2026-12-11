@@ -568,17 +568,38 @@ const importEdges = await evaluate(`(async () => {
 record('D6：失效导入目标阻止写入并标记失败', importEdges.invalidConfirm.status === 'failed' && importEdges.invalidStatus === 'failed' && importEdges.invalidWords === 0, JSON.stringify(importEdges))
 record('D6：取消后重试重新校验，不重复成功项', importEdges.retryCreated === 'created' && importEdges.totalWords === 8 && importEdges.retryCounts.added === 3 && importEdges.retryCounts.duplicate === 5, JSON.stringify(importEdges))
 
-const ownership = await evaluate(`(() => {
+const ownership = await evaluate(`(async () => {
   const b = window.__VM_V1_TEST__
   const tc = b.taskCenter
   const created = tc.createExportTask({ ranges: ['words'], format: 'csv' })
   tc.advance(true)
   tc.advance(true)
+  const oldAccount = b.account.currentAccount.id
+  const keys=['vm-v1-library-v1','vm-v1-learning-v1','vm-v1-documents-v1','vm-v1-settings-v1','vm-v1-data-tasks-v1']
+  const snapshot=id=>keys.map(key=>localStorage.getItem(key+'::'+id))
+  const pending=b.settings.setBilingualMode('bilingual')
   b.account.useFixtureForTests()
+  const newAccount=b.account.currentAccount.id
+  const oldBefore=snapshot(oldAccount), newBefore=snapshot(newAccount)
   const afterSwitch = tc.downloadExport(created.task.id)
-  return { afterSwitch }
+  b.library.addWord({term:'stale-write-probe',partOfSpeech:'n.',definitions:['旧页面迟到写入']})
+  b.learning.updatePreferences({dailyGoal:77})
+  b.documents.updateExtractionConfig({})
+  b.documents.advanceTasks()
+  tc.advance(true)
+  const pendingResult=await pending
+  const unchanged=JSON.stringify(oldBefore)===JSON.stringify(snapshot(oldAccount))&&JSON.stringify(newBefore)===JSON.stringify(snapshot(newAccount))
+  const guestBefore=snapshot('guest')
+  b.account.logout(false)
+  b.library.addWord({term:'loggedout-write-probe',partOfSpeech:'n.',definitions:['退出后写入']})
+  b.learning.updatePreferences({dailyGoal:88})
+  b.documents.updateExtractionConfig({})
+  tc.advance(true)
+  const guestUnchanged=JSON.stringify(guestBefore)===JSON.stringify(snapshot('guest'))
+  return {afterSwitch,oldAccount,newAccount,unchanged,pendingResult,guestUnchanged}
 })()`)
 record('D6：切换账户后旧导出文件所有权校验拒绝下载', ownership.afterSwitch.status === 'failed' && ownership.afterSwitch.reason.includes('所有权'), JSON.stringify(ownership))
+record('D6：旧页面迟到写入不能污染任一账户或退出后的 guest 存储',ownership.oldAccount!==ownership.newAccount&&ownership.unchanged&&ownership.pendingResult===false&&ownership.guestUnchanged,JSON.stringify(ownership))
 
 const noPasswordBind = await evaluate(`(async () => {
   const b = window.__VM_V1_TEST__

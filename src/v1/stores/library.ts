@@ -8,7 +8,8 @@ import {
 } from '@/v1/learning/lifecycle'
 import { scoreToProficiency } from '@/v1/learning/rules'
 import { makeUniqueId } from '@/v1/utils/id'
-import { accountIsSeeded, accountStorageKey } from '@/v1/account/context'
+import { accountIsSeeded, accountStorageKey, getActiveAccountId } from '@/v1/account/context'
+import { canWriteAccountScope } from '@/v1/account/service'
 import type {
   V1ChildItem,
   V1Definition,
@@ -262,6 +263,7 @@ function seedWords(): V1Word[] {
 }
 
 export const useV1LibraryStore = defineStore('v1-library', () => {
+  const accountId = getActiveAccountId()
   const disk = readLibraryDisk()
   const seededAccount = accountIsSeeded()
   const words = ref<V1Word[]>(disk?.words ?? (seededAccount ? seedWords() : []))
@@ -275,10 +277,10 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
   }
 
   function persist(): void {
-    if (persistencePausedForTests) return
+    if (persistencePausedForTests || !canWriteAccountScope(accountId)) return
     try {
       localStorage.setItem(
-        accountStorageKey(LIBRARY_STORAGE_KEY),
+        accountStorageKey(LIBRARY_STORAGE_KEY, accountId),
         JSON.stringify({
           version: LIBRARY_STORAGE_VERSION,
           words: words.value,

@@ -9,7 +9,7 @@ import App from './App.vue'
 import router from './router'
 import { initTheme } from './composables/useTheme'
 import { installV1TestBridge } from './v1/testBridge'
-import { ensureDevFixtureSession, peekSession } from './v1/account/service'
+import { canWriteAccountScope, ensureDevFixtureSession, peekSession } from './v1/account/service'
 import { useV1AccountStore } from './v1/account/store'
 import { useV1LearningStore } from './v1/stores/learning'
 import { useV1DocumentStore } from './v1/stores/documents'
@@ -31,17 +31,20 @@ ensureDevFixtureSession()
 app.use(pinia)
 const accountStore = useV1AccountStore(pinia)
 accountStore.initialize()
+const pageAccountId = accountStore.currentAccount?.id ?? ''
 const learningStore = useV1LearningStore(pinia)
 learningStore.initialize()
 const documentStore = useV1DocumentStore(pinia)
 const taskCenterStore = useV1TaskCenterStore(pinia)
 router.afterEach(() => {
+  if (!canWriteAccountScope(pageAccountId)) return
   learningStore.reconcileDecay()
   learningStore.refreshDate()
 })
 window.setInterval(() => learningStore.reconcileDecay(), 60_000)
 window.setInterval(() => learningStore.refreshDate(), 30_000)
 window.setInterval(() => {
+  if (!canWriteAccountScope(pageAccountId)) return
   if (documentStore.autoAdvance) documentStore.advanceTasks()
   taskCenterStore.advance()
 }, 500)
@@ -60,6 +63,7 @@ window.setInterval(validateSession, 15_000)
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return
   validateSession()
+  if (!canWriteAccountScope(pageAccountId)) return
   learningStore.reconcileDecay()
   learningStore.refreshDate()
   accountStore.touchCurrentSession()

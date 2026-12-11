@@ -154,6 +154,13 @@ export function peekSession(): PeekSessionResult {
   return { status: 'valid', session, account }
 }
 
+/** Frontend mock write fence; never a substitute for server authorization. */
+export function canWriteAccountScope(accountId: string): boolean {
+  if (!accountId || getActiveAccountId() !== accountId) return false
+  const session = peekSession()
+  return session.status === 'valid' && session.account.id === accountId
+}
+
 export function touchCurrentSession(): void {
   const sessionId = getCurrentSessionId()
   if (!sessionId) return
