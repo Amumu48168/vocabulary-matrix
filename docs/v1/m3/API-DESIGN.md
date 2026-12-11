@@ -1,6 +1,6 @@
 # M3-05｜API 详细设计 v0.1-review
 
-2026-12-12；M3设计授权内。输入：VM-V1-BASELINE-001 / P-01–10 / UX-CR-01–05；历史API V1.3（V1.2修订优先）、49张数据库候选表、M3-02/03、M2合并源码。保持历史REST /api/v1、UUID、UTC、统一响应及已有词汇/来源/单词本/恢复路径，新增领域及冲突项明确登记。未冻结、未实现、未生成客户端SDK或部署。配套 [openapi.json](openapi.json) 为实际JSON结构的OpenAPI 3.1草案（214操作、181路径、136复用Schema；61个操作标记pending-domain-review）；不是完整可直接实施的最终契约。M3-06/07/08/09和M3-10需收敛精确协议、Schema和安全参数。
+2026-12-12；M3设计授权内。输入：VM-V1-BASELINE-001 / P-01–10 / UX-CR-01–05；历史API V1.3（V1.2修订优先）、49张数据库候选表、M3-02/03、M2合并源码。保持历史REST /api/v1、UUID、UTC、统一响应及已有词汇/来源/单词本/恢复路径，新增领域及冲突项明确登记。未冻结、未实现、未生成客户端SDK或部署。配套 [openapi.json](openapi.json) 为实际JSON结构的OpenAPI 3.1草案（214操作、181路径、136复用Schema；62个操作标记pending-domain-review）；不是完整可直接实施的最终契约。M3-06/07/08/09和M3-10需收敛精确协议、Schema和安全参数。
 
 ## 1. 请求与响应约定
 私有资源仅从服务端认证上下文取user_id；请求不得提供owner。UUID不可作授权。所有业务JSON统一 success/data/meta，失败 success=false/data=null/error/meta；error包含稳定code、脱敏message、retryable、可选字段错误与安全上下文；meta包含request_id/server_time及适用pagination/cursor。历史批量部分/全部失败HTTP200，保留success_count/failed_count/results与BATCH_PARTIAL_FAILURE/BATCH_ALL_FAILED；新增skipped_count/status，success仅无失败时true，全部跳过outcome=skipped；部分失败及全失败在data保留实际项结果，不使用失败data=null覆盖。候选审核复合结果使用成功的请求级envelope，data.batch单独判断业务结果。201新建、202异步接受不等于完成、200查询及已实际提交的修改/删除；文件二进制/微信回调为明确例外，不包装JSON。私有响应Cache-Control:no-store，错误不泄露SQL、secret、其他账户信息。未授权404不区分不存在/他人所有。每个请求ID及任务ID可关联脱敏日志。
@@ -10,11 +10,11 @@
 ## 2. 会话、CSRF、并发与幂等
 ADR-009候选：不透明256-bit会话secret，HttpOnly/Secure同源Cookie，DB摘要，7/30天固定到期，所有私有请求验证状态/owner及执行权；替换历史JWT须审批。预认证Cookie与CSRF token绑定，登录前challenge、密码、微信state/回调独立验证；不要将session secret返回JSON或localStorage。OpenAPI公开auth接口security=[]仅指不要求已登录，不代表允许跳过预认证、限流/证明；对于已登录bind/reauth purpose必须校验当前会话、上下文和当前身份，provider回调核验一次性state及同源固定返回。浏览器通过/auth/me获得account及context_id、CSRF；私有请求X-VM-Context为期望会话身份，非凭据；跨账户或新会话不一致拒绝，响应绑定前端generation。X-CSRF-Token写请求必需。Cookie属性、微信交易返回方式、预认证证明和敏感授权字段仍须M3-03/07/08复审。
 
-所有命令（含失败可重试任务）建议Idempotency-Key，服务端按账户/命令/标识及请求摘要原子去重；公开命令绑定预认证上下文，不能重复发送验证码/重用证明；认证返回的Cookie及一次性秘密不能作为普通明文result_snapshot保存或被重放给失权会话。公开登录/密码重置/撤销/注销的超时确认规则需专门设计，不能盲目重放已失效授权。GET只读，不隐式写最近阅读/会话进度；明确visit、reconcile、heartbeat等命令，UI不创建额外入口。PATCH/PUT用body.version，DELETE用X-Resource-Version，危险操作X-Confirm-Action，文档硬删/清空和注销二次确认。确认标志只表达UI确认，不作为身份验证；敏感动作grant必须绑定目标、账户、会话、期限、操作用途并一次性消费。幂等重放相同摘要返回实际提交结果（先验证当前授权）；异摘要409 IDEMPOTENCY_CONFLICT；同key并行不能执行两次。反馈独立submission_id及永久事件唯一性，普通命令收据保留期、注销清理及跨任务重试范围M3-06/09明确。创建及独立批次用事务边界保护，顺序提交全有效全集及order_version；纯排序不改内容updated_at。
+所有命令（含失败可重试任务）建议Idempotency-Key，服务端按账户/命令/标识及请求摘要原子去重；公开命令绑定预认证上下文，不能重复发送验证码/重用证明；认证返回的Cookie及一次性秘密不能作为普通明文result_snapshot保存或被重放给失权会话。公开登录/密码重置/撤销/注销的超时确认规则需专门设计，不能盲目重放已失效授权。GET业务只读（预认证初始化与微信协议回调为明确例外），不隐式写最近阅读/会话进度；明确visit、reconcile、heartbeat等命令，UI不创建额外入口。PATCH/PUT用body.version，DELETE用X-Resource-Version，危险操作X-Confirm-Action，文档硬删/清空和注销二次确认。确认标志只表达UI确认，不作为身份验证；敏感动作grant必须绑定目标、账户、会话、期限、操作用途并一次性消费。幂等重放相同摘要返回实际提交结果（先验证当前授权）；异摘要409 IDEMPOTENCY_CONFLICT；同key并行不能执行两次。反馈独立submission_id及永久事件唯一性，普通命令收据保留期、注销清理及跨任务重试范围M3-06/09明确。创建及独立批次用事务边界保护，顺序提交全有效全集及order_version；纯排序不改内容updated_at。
 
 ## 3. 连续加载与选择范围
 历史page/page_size默认50最大100保留在适用分区及旧回收站列表。UX-CR04词库和本内词汇、冻结DOC/STA无限滚动采用候选keyset cursor。默认50、limit最大100，稳定排序唯一ID收尾；词库默认created_at DESC,id DESC，本内默认display_order,id；可选排序白名单，空值和排序collation待数据库/API联合确定。cursor签名或服务器受控引用，绑定账户、过滤、排序、末尾键、版本/有效期，不接受跨账户或旧过滤游标；返回meta.cursor total/has_more/next_cursor。只取当前合法范围、后端全量筛选，再聚合有效释义、POS和分数，前端去重追加；数据变化不保证全程快照，新查询重置游标，失败保留已有行，不把total当不可变承诺。查询过滤变动清选择，排序保留合法选择。词库表头仅已加载匹配项，实际ID/版本冻结后逐项操作（单批100是候选传输上限，不限制总用户可选范围，可切分并汇总，成功不回滚）。
-文档支持已加载与全部匹配：POST /documents/selections 由服务器从当时全量过滤获得ID+版本清单及数量，返回有限期selection_id，不静默重新解释为后来新匹配资源；每个操作再次校验账户/目标/版本/状态，失效项逐项反馈，排序不改变集合；token有效期、持久快照存储和超大批次上限待M3-06/09，禁止浏览器仅传filter直接删除动态全集。回收站清空独立冻结选择并二次确认。DocumentSelection严格二选一：loaded必须items非空且无selection_id；all_matched必须selection_id且无items，服务校验（当前JSON schema还需加oneOf）。文档下载逐文件授权链接（同源、无凭据URL），不ZIP。
+文档支持已加载与全部匹配：POST /documents/selections 由服务器从当时全量过滤获得ID+版本清单及数量，返回有限期selection_id，不静默重新解释为后来新匹配资源；每个操作再次校验账户/目标/版本/状态，失效项逐项反馈，排序不改变集合；token有效期、持久快照存储和超大批次上限待M3-06/09，禁止浏览器仅传filter直接删除动态全集。回收站清空独立冻结选择并二次确认。DocumentSelection严格二选一：loaded必须items非空且无selection_id；all_matched必须selection_id且无items；JSON Schema已采用oneOf，服务端仍需验证账户、版本、选择快照和重复ID。文件夹范围统一folder_scope=all/folder/uncategorized，folder才传folder_id，收藏独立；列表kinds与冻结选择使用同名过滤字段。文档下载逐文件授权链接（同源、无凭据URL），不ZIP。
 
 ## 4. 领域契约及历史接口差异
 |领域|兼容与新增设计|事务及失败边界|
@@ -272,7 +272,7 @@ ADR-009候选：不透明256-bit会话secret，HttpOnly/Secure同源Cookie，DB�
 
 ## 7. 待审及完成条件
 - API-R01 Cookie替代JWT、真实登录/密码/挑战/微信/通知/邀请：ADR-009与M3-03/07；未完成真实供应商调用。
-- API-R02 keyset签名与全量匹配快照实体：M3-04/06/09补充持久化、过期、批量上限；选择oneOf及版本范围。
+- API-R02 keyset签名与全量匹配快照实体：M3-04/06/09补充持久化、过期、批量上限；选择快照版本范围及超大批次。
 - API-R03 精确字段（POS与中文/英文有效性、笔记分类、来源/重复键、历史DTO、列表响应）及旧路径参数兼容：M3-04/08/10；目前不称已完成字段级契约。
 - API-R04 学习幂等、会话/队列/reveal/heartbeat/接管、失效项、跨日计时与真实PG锁协议：M3-06/08/09；GET不能通过衰减或失效核对暗中写入。
 - API-R05 文件上传状态/预留/原件就绪、范围下载/Range、预览只读、锚点及重复确认：M3-06/07/09；当前二进制Schema和202仅设计入口，HTTP206/416及Range还需补齐。
@@ -280,4 +280,7 @@ ADR-009候选：不透明256-bit会话secret，HttpOnly/Secure同源Cookie，DB�
 - API-R07 具体操作错误响应集合、批量结果一致性、全部跳过、版本header、确认字段、敏感授权条件、查询滤器组合、Schema边界、安全及客户端生成：M3-08/10及真实集成。当前Schema存在宽松的业务组合校验/通用快照字段，尚未对完整OpenAPI标准或生成器兼容性做独立验证。
 - API-R08 NQ性能、限流/日志、真实环境和M2回归：M3-09；没有运行后端、真实网络请求、契约测试或PG测试。
 
-机械核验：JSON对象构建及序列化、214唯一operationId、181路径模板参数匹配、2701本地引用可解析、Schema required字段存在、每操作声明安全与成功响应；未运行独立OpenAPI validator、未验证业务语义完整性。后续M3-10批准后才M4。下一项M3-06持久任务/文件/配额/防复活协议。
+机械核验：JSON对象构建及序列化、214唯一operationId、181路径模板参数匹配、2700本地引用可解析、Schema required字段存在、每操作声明安全与成功响应；未运行独立OpenAPI validator、未验证业务语义完整性。后续M3-10批准后才M4。下一项M3-06持久任务/文件/配额/防复活协议。
+
+### v0.1-recheck 边界复核
+远端JSON回读后修正响应中的短期proof/CSRF/ticket误标writeOnly、文件夹未分类筛选和选择范围oneOf、可选单词本空数组、批量候选空释义仅单项、文档批量硬删二次确认。原件/导出/头像的原生下载与PDF Range仍为待审协议，不能因浏览器无法设置自定义Header而放松账户上下文检查。追加路径模板等价性检查，未做独立OpenAPI规范验证或运行测试。

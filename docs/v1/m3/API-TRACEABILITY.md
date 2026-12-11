@@ -1,5 +1,5 @@
 # M3-05｜结构核查与需求映射
-2026-12-12 · v0.1-review。机械核查（生成源同一JSON对象，非OpenAPI标准独立校验）：{"paths":181,"operations":214,"schemas":136,"refs":2701,"tagCounts":[["认证",13],["账户",12],["词库",8],["内容与来源",36],["单词本",13],["回收站",42],["学习",16],["统计与首页",10],["设置",4],["文档与上传",19],["阅读器",14],["候选审核",9],["任务",8],["导入导出",10]],"pending":61}；引用、模板、operationId、参数重名、required属性与成功响应检查零错误。x-requirements为主题映射，不是全量需求测试。各操作引用的功能编号共93个。
+2026-12-12 · v0.1-review。机械核查（生成源同一JSON对象，非OpenAPI标准独立校验）：{"paths":181,"operations":214,"schemas":136,"refs":2700,"tagCounts":[["认证",13],["账户",12],["词库",8],["内容与来源",36],["单词本",13],["回收站",42],["学习",16],["统计与首页",10],["设置",4],["文档与上传",19],["阅读器",14],["候选审核",9],["任务",8],["导入导出",10]],"pending":62}；引用、模板、operationId、参数重名、required属性与成功响应检查零错误。x-requirements为主题映射，不是全量需求测试。各操作引用的功能编号共93个。
 
 |需求|操作ID|
 |---|---|
@@ -98,3 +98,5 @@
 |FS-VOC-007|createVocabulary、deleteVocabulary、listTrashVocabularies、restoreTrashVocabularies、listTrashNotebooks、restoreTrashNotebooks、listTrashMeanings、restoreTrashMeanings、listTrashPhrases、restoreTrashPhrases、listTrashExamples、restoreTrashExamples、listTrashNotes、restoreTrashNotes、listTrashPronunciations、restoreTrashPronunciations、listTrashDocuments、restoreTrashDocuments|
 
 未映射为专门接口的设备与共享交互（例如SET-003主题/密度、DOC-014/015本地缩放排版、UX-001/002/003跨模块反馈与异常）应由M3-08保留，不能仅凭编号匹配宣称已覆盖。质量项、BR/P、字段级约束、异常分支和AC逐条映射由M3-10闭合。此轮没有外部验证器、客户端SDK生成或真实接口测试；API-R01–08见API-DESIGN.md。
+
+2026-12-12 v0.1-recheck：93个功能/技术主题编号与96主链对应；未单列专门接口的FS-SET-003、FS-UX-001、FS-UX-002为设备与跨域交互，需M3-08验收。增加路径模板等价性检查，明确选择oneOf、未分类范围、响应短期证明字段及二次确认；仍不代表原子需求全部覆盖。
