@@ -144,18 +144,21 @@ const targetNotebookId = ref('')
 const createError = ref('')
 const taskId = ref(typeof route.query.task === 'string' ? route.query.task : '')
 
-const task = computed(() => (taskId.value ? tasks.getDataTask(taskId.value) : undefined))
+const task = computed(() => {
+  const selected = taskId.value ? tasks.getDataTask(taskId.value) : undefined
+  return selected?.kind === 'import' ? selected : undefined
+})
 const activeImport = computed(() => tasks.activeImport())
 const imports = computed(() => tasks.dataTasks.filter((item) => item.kind === 'import'))
 
 onMounted(() => {
-  if (!taskId.value) taskId.value = activeImport.value?.id ?? tasks.activeOrRecentImport()?.id ?? ''
+  if (!taskId.value) taskId.value = activeImport.value?.id ?? ''
 })
 
 watch(
   () => route.query.task,
   (value) => {
-    if (typeof value === 'string') taskId.value = value
+    taskId.value = typeof value === 'string' ? value : ''
   },
 )
 
