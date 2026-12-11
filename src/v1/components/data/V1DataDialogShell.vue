@@ -3,7 +3,7 @@
   <el-dialog
     :model-value="true"
     :title="title"
-    :width="wide ? 'min(960px, calc(100vw - 24px))' : 'min(430px, calc(100vw - 24px))'"
+    :width="wide ? '960px' : '430px'"
     class="v1-dialog v1-a514-data-dialog"
     append-to-body
     align-center
