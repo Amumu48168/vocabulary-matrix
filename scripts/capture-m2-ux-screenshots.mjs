@@ -65,7 +65,9 @@ const inspectGeometry = function inspectA514Geometry(name) {
   const one = (s) => rect(document.querySelector(s));
   const many = (s) => [...document.querySelectorAll(s)].map(rect);
   const result={name,path:location.pathname,query:location.search,viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,theme:document.documentElement.getAttribute('data-v1-theme'),pageOverflow:document.documentElement.scrollWidth-innerWidth,bodyBackground:getComputedStyle(document.body).backgroundImage,regions:{}};
-  for (const [key, selector] of Object.entries({sidebar:'.v1-sidebar-desktop',topbar:'.v1-topbar',main:'.v1-content',auth:'.v1-auth-card',settingsNav:'.v1-settings-nav',settingsContent:'.v1-settings-section',readerLeft:'.v1-reader-left',readerMain:'.v1-reader-main',readerTabs:'.v1-reader-left-tabs',table:'.v1-library-table',scrollArea:'.v1-table-wrap',footer:'.v1-vocabulary .v1-table-foot',loadMore:'.v1-vocabulary .v1-table-foot .v1-load-more',detail:'.v1-a514-inline-detail',learning:'.v1-learning-layout',task:'.v1-task-drawer',dataDialog:'.v1-a514-data-dialog'})) result.regions[key]=one(selector);
+  for (const [key, selector] of Object.entries({sidebar:'.v1-sidebar-desktop',topbar:'.v1-topbar',main:'.v1-content',auth:'.v1-auth-card',settingsNav:'.v1-settings-nav',settingsContent:'.v1-settings-section',readerLeft:'.v1-reader-left',readerMain:'.v1-reader-main',readerRight:'.v1-reader-candidates',readerToolbar:'.v1-reader-toolbar',readerPdfbar:'.v1-reader-pdfbar',readerTabs:'.v1-reader-left-tabs',table:'.v1-library-table',scrollArea:'.v1-table-wrap',footer:'.v1-vocabulary .v1-table-foot',loadMore:'.v1-vocabulary .v1-table-foot .v1-load-more',detail:'.v1-a514-inline-detail',learning:'.v1-learning-layout',task:'.v1-task-drawer',dataDialog:'.v1-a514-data-dialog'})) result.regions[key]=one(selector);
+  result.readerGroups=many('.v1-reader-toolbar > div');
+  result.readerActions=many('.v1-reader-toolbar-right button, .v1-reader-toolbar-right summary');
   result.columns=many('.v1-library-table thead th');
   result.cards=many('.v1-notebook-card');
   result.categories=many('.v1-settings-nav button');
@@ -105,8 +107,18 @@ function verifyGeometry(m) {
   }
   if (m.name==='03-word-detail.png' && w===1440) check('inline detail 326px',near(r.detail?.w,326,3),r.detail)
   if (m.name==='04-wordbooks.png' && w===1440) check('notebook cards 142px',m.cards.length>0&&m.cards.every(c=>near(c.h,142,2)),m.cards.map(c=>c.h))
-  if (m.name==='15-reader.png') {
+  if (['15-reader.png','48-reader-1280.png','52-reader-dark.png','49-reader-adjusted.png'].includes(m.name)) {
     check('reader tabs on one horizontal line',m.tabs.length===3&&m.tabs.every(t=>t.textLines===1&&t.textFits&&near(t.y,m.tabs[0]?.y,1)),m.tabs)
+    check('reader navigation 144px',near(r.readerLeft?.w,144),r.readerLeft)
+    check('reader candidate width',near(r.readerRight?.w,m.name==='49-reader-adjusted.png'?385:285),r.readerRight)
+    check('reader equal top and 12px gaps',near(r.readerLeft?.y,r.readerMain?.y)&&near(r.readerMain?.y,r.readerRight?.y)&&near(r.readerMain?.x-r.readerLeft?.right,12)&&near(r.readerRight?.x-r.readerMain?.right,12),{left:r.readerLeft,main:r.readerMain,right:r.readerRight})
+    check('reader single-row toolbar',m.readerGroups.length===3&&m.readerGroups.every(g=>near(g.y+g.h/2,m.readerGroups[0].y+m.readerGroups[0].h/2,2)&&g.x>=0&&g.right<=w+1),m.readerGroups)
+    check('reader page and PDF controls accessible',m.pageOverflow<=1&&visible(r.readerMain)&&visible(r.readerPdfbar),{overflow:m.pageOverflow,main:r.readerMain,pdf:r.readerPdfbar})
+  }
+  if (m.name==='50-reader-focus.png') check('focus uses full reader width',!r.readerLeft&&!r.readerRight&&visible(r.readerMain),r.readerMain)
+  if (m.name==='51-reader-390.png') {
+    check('narrow reader starts with panels closed',!r.readerLeft&&!r.readerRight&&visible(r.readerMain),r.readerMain)
+    check('narrow reader toolbar controls accessible',m.pageOverflow<=1&&m.readerActions.length===5&&m.readerActions.every(visible),m.readerActions)
   }
   if (/^16-setting-[1-6]\.png$/.test(m.name) && w===1440) check('settings content near 915px',near(r.settingsContent?.w,915,8),r.settingsContent)
   if (['24-import.png','22-export.png'].includes(m.name)) {
@@ -250,6 +262,29 @@ await navigate('/v1/documents', 1000)
 await shot('14-documents.png')
 await navigate('/v1/documents/v1-doc-economist/reader', 1100)
 await shot('15-reader.png')
+await viewport(1280,800)
+await shot('48-reader-1280.png')
+await viewport(1440,900)
+if (!(await evaluate(`(() => { const d=document.querySelector('.v1-reader-settings'); if (!d) return false; d.open=true; return true })()`))) throw new Error('缺少阅读设置')
+if (!(await setInput('.v1-reader-settings input[aria-label="候选面板宽度"]','385'))) throw new Error('缺少宽度控件')
+await navigate('/v1/documents/v1-doc-economist/reader',1100)
+await shot('49-reader-adjusted.png')
+await evaluate(`document.querySelector('.v1-reader-settings').open=true`)
+await setInput('.v1-reader-settings input[aria-label="候选面板宽度"]','285')
+await evaluate(`document.querySelector('.v1-reader-settings').open=false`)
+if (!(await clickText('专注','.v1-reader-toolbar-right button'))) throw new Error('缺少专注入口')
+await sleep(300)
+await shot('50-reader-focus.png')
+await viewport(390,844)
+await navigate('/v1/documents/v1-doc-economist/reader',1100)
+await shot('51-reader-390.png')
+await viewport(1440,900)
+await navigate('/v1/documents/v1-doc-economist/reader',1100)
+await evaluate(`window.__VM_V1_TEST__.preferences.setTheme('dark')`)
+await sleep(300)
+await shot('52-reader-dark.png')
+await evaluate(`window.__VM_V1_TEST__.preferences.setTheme('light')`)
+await sleep(250)
 
 for (const [category, name] of [
   ['account', '16-setting-1.png'],

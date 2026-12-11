@@ -1,0 +1,113 @@
+/* R6: approved A5.14 reader grid and flat pane treatment.
+ * Only reader presentation. PDF page colour, scale, text offsets and status
+ * colours retain existing implementations; real PDF services are not added. */
+html[data-v1-active] .v1-reader-page.a514-reader {
+  display:flex; flex-direction:column; height:100%; min-height:0!important;
+  padding:10px 12px 12px!important; gap:10px; overflow:hidden;
+}
+html[data-v1-active] .a514-reader .v1-reader-toolbar {
+  position:relative; top:auto; flex:none; display:flex; align-items:center;
+  flex-wrap:nowrap; gap:8px; min-height:38px; padding:0; border:0;
+  background:transparent; z-index:20;
+}
+html[data-v1-active] .a514-reader .v1-reader-toolbar-left { flex:1 1 200px; min-width:0; gap:6px; }
+html[data-v1-active] .a514-reader .v1-reader-title { flex:1; min-width:0; }
+html[data-v1-active] .a514-reader .v1-reader-title strong { font-size:15px; max-width:none; }
+html[data-v1-active] .a514-reader .v1-reader-title span { font-size:12px; }
+html[data-v1-active] .a514-reader .v1-reader-toolbar-center {
+  flex:1 1 220px; min-width:0; order:0; justify-content:flex-end; gap:5px;
+}
+html[data-v1-active] .a514-reader .v1-reader-search { flex:1 1 120px; width:100%; min-width:70px; height:34px; font-size:13px; }
+html[data-v1-active] .a514-reader .v1-reader-toolbar-right { flex:0 0 auto; flex-wrap:nowrap; gap:5px; }
+html[data-v1-active] .a514-reader .v1-reader-toolbar :is(.v1-button,.v1-icon-button,summary) {
+  display:inline-flex; align-items:center; justify-content:center; white-space:nowrap;
+  flex-shrink:0; min-height:34px; padding-inline:8px; font-size:12px;
+}
+html[data-v1-active] .a514-reader .v1-reader-search-count { white-space:nowrap; font-size:11px; }
+html[data-v1-active] .a514-reader .a514-reader-search-menu {
+  position:absolute; top:calc(100% + 6px); right:0; z-index:45; width:160px;
+  display:grid; gap:8px; padding:12px; border:1px solid var(--v1-border);
+  border-radius:12px; background:var(--v1-surface); box-shadow:var(--v1-shadow);
+}
+html[data-v1-active] .a514-reader .a514-reader-search-menu label { display:flex; gap:6px; align-items:center; font-size:13px; white-space:nowrap; }
+html[data-v1-active] .a514-reader .v1-reader-settings-panel { top:calc(100% + 6px); width:235px; max-width:calc(100vw - 24px); font-size:13px; padding:12px; border-radius:12px; }
+html[data-v1-active] .a514-reader .v1-reader-banner { flex:none; border-radius:8px; font-size:12px; }
+html[data-v1-active] .a514-reader .v1-reader-pdfbar {
+  flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:5px;
+  margin:0; padding:4px 10px; min-height:34px; border-radius:12px; font-size:12px;
+}
+html[data-v1-active] .a514-reader .v1-reader-pdfbar :is(input,button) { font-size:12px; min-height:28px; }
+html[data-v1-active] .a514-reader .v1-reader-pdfbar input { width:48px; }
+html[data-v1-active] .a514-reader .v1-reader-pdfbar .v1-mock-note { margin-left:auto; font-size:11px; }
+html[data-v1-active] .a514-reader .v1-reader-body {
+  display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr);
+  flex:1 1 0; min-height:0; height:0; gap:12px; position:relative;
+}
+html[data-v1-active] .a514-reader .v1-reader-body.has-left { grid-template-columns:144px minmax(0,1fr); }
+html[data-v1-active] .a514-reader .v1-reader-body.has-candidates { grid-template-columns:minmax(0,1fr) min(var(--a514-candidate-width,285px),45%); }
+html[data-v1-active] .a514-reader .v1-reader-body.has-left.has-candidates { grid-template-columns:144px minmax(0,1fr) min(var(--a514-candidate-width,285px),45%); }
+html[data-v1-active] .a514-reader .v1-reader-body > :is(.v1-reader-left,.v1-reader-main,.v1-reader-candidates) {
+  width:100%; height:100%; min-width:0; min-height:0; max-height:100%;
+  box-sizing:border-box; margin:0; padding:13px; position:relative; inset:auto;
+  overflow:auto; align-self:stretch; border-radius:18px;
+}
+html[data-v1-active]:not([data-v1-theme="dark"]) .a514-reader .v1-reader-body > :is(.v1-reader-left,.v1-reader-main,.v1-reader-candidates) {
+  background:rgba(255,255,255,.10); border:1px solid #ffffffb8;
+  box-shadow:0 9px 24px #33517a0c,inset 0 1px 0 #fff,inset 0 -1px 0 #33517a0d;
+}
+html[data-v1-active] .a514-reader .v1-reader-body > .v1-reader-left { padding:10px; }
+html[data-v1-active] .a514-reader .v1-reader-left-content { padding:8px 0; gap:4px; }
+html[data-v1-active] .a514-reader .v1-reader-outline-entry > button { font-size:13px; padding:6px 4px; overflow-wrap:anywhere; }
+html[data-v1-active] .a514-reader .v1-reader-outline-entry > button :is(span,.child) { font-size:11px; }
+html[data-v1-active] .a514-reader .v1-reader-left-content > button { font-size:12px; white-space:normal; }
+html[data-v1-active] .a514-reader .v1-reader-bookmark button { font-size:12px; overflow-wrap:anywhere; }
+html[data-v1-active] .a514-reader .v1-reader-main { padding:18px 8px; }
+html[data-v1-active] .a514-reader .v1-reader-body > .v1-reader-candidates { display:flex; flex-direction:column; gap:9px; padding:13px; }
+html[data-v1-active] .a514-reader .v1-candidate-head h2 { font-size:16px; }
+html[data-v1-active] .a514-reader .v1-candidate-head p { font-size:12px; }
+html[data-v1-active] .a514-reader .v1-candidate-counts { flex-shrink:0; }
+html[data-v1-active] .a514-reader .v1-candidate-counts span { font-size:11px; }
+html[data-v1-active] .a514-reader .v1-candidate-config { font-size:12px; }
+html[data-v1-active] .a514-reader .v1-candidate-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+html[data-v1-active] .a514-reader .v1-candidate-toolbar :is(input,select) { width:100%; font-size:12px; min-height:30px; border-radius:8px; }
+html[data-v1-active] .a514-reader .v1-candidate-toolbar input { grid-column:1 / -1; }
+html[data-v1-active] .a514-reader .v1-candidate-actions { font-size:12px; }
+html[data-v1-active] .a514-reader .v1-candidate-list { gap:0; }
+html[data-v1-active] .a514-reader .v1-candidate-card {
+  padding:12px 0; border:0; border-bottom:1px solid var(--v1-border);
+  border-radius:0; background:transparent; font-size:13px; min-width:0;
+}
+html[data-v1-active] .a514-reader .v1-candidate-card-top { flex-wrap:wrap; gap:5px; }
+html[data-v1-active] .a514-reader .v1-candidate-term strong { font-size:16px; overflow-wrap:anywhere; }
+html[data-v1-active] .a514-reader .v1-candidate-term span { font-size:11px; }
+html[data-v1-active] .a514-reader .v1-candidate-status { font-size:11px; }
+html[data-v1-active] .a514-reader .v1-candidate-def { font-size:13px; overflow-wrap:anywhere; }
+html[data-v1-active] .a514-reader .v1-candidate-meta { font-size:11px; }
+html[data-v1-active] .a514-reader .v1-occurrence { font-size:12px; max-width:100%; }
+html[data-v1-active] .a514-reader .v1-candidate-card-actions :is(.v1-button,.v1-text-button) { font-size:12px; min-height:30px; padding-inline:7px; white-space:normal; }
+html[data-v1-active] .a514-reader .v1-candidate-edit :is(input,textarea,select) { max-width:100%; min-width:0; font-size:12px; }
+html[data-v1-active] .a514-reader .v1-candidate-notebooks select { min-width:0; max-width:100%; font-size:12px; }
+html[data-v1-active]:not([data-v1-theme="dark"]) .a514-reader:not(.is-pdf) .v1-read-page { background:transparent; border:0; box-shadow:none; color:#172432; }
+html[data-v1-active] .a514-reader:not(.is-pdf) .v1-read-page { max-width:min(100%,var(--reader-width,720px)); }
+@media (max-width:1050px) {
+  html[data-v1-active] .a514-reader .v1-reader-toolbar { flex-wrap:wrap; }
+  html[data-v1-active] .a514-reader .v1-reader-toolbar-center { flex-basis:210px; }
+}
+@media (max-width:899px) {
+  html[data-v1-active] .v1-reader-page.a514-reader { padding:8px!important; gap:6px; }
+  html[data-v1-active] .a514-reader .v1-reader-toolbar { gap:6px; }
+  html[data-v1-active] .a514-reader .v1-reader-toolbar-left { flex-basis:100%; }
+  html[data-v1-active] .a514-reader .v1-reader-toolbar-center { flex-basis:100%; order:1; }
+  html[data-v1-active] .a514-reader .v1-reader-toolbar-right { flex:1 1 100%; flex-wrap:wrap; order:2; justify-content:flex-start; }
+  html[data-v1-active] .a514-reader .v1-reader-toolbar-right .v1-button { display:inline-flex; }
+  html[data-v1-active] .a514-reader .v1-reader-settings-panel { left:0; right:auto; }
+  html[data-v1-active] .a514-reader .v1-reader-body { grid-template-columns:minmax(0,1fr)!important; gap:0; }
+  html[data-v1-active] .a514-reader .v1-reader-body > :is(.v1-reader-left,.v1-reader-candidates) {
+    position:absolute; top:0; bottom:0; right:0; left:auto; width:min(88vw,var(--a514-candidate-width,285px))!important;
+    height:100%; z-index:15; background:var(--v1-surface);
+  }
+  html[data-v1-active] .a514-reader .v1-reader-body > .v1-reader-left { left:0; right:auto; width:min(220px,88vw)!important; z-index:16; }
+  html[data-v1-active]:not([data-v1-theme="dark"]) .a514-reader .v1-reader-body > :is(.v1-reader-left,.v1-reader-candidates) { background:#f4f9ff; }
+  html[data-v1-active] .a514-reader .v1-reader-body > .v1-reader-main { padding:10px 6px; }
+  html[data-v1-active] .a514-reader .v1-reader-pdfbar { max-height:96px; overflow:auto; }
+}

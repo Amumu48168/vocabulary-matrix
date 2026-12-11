@@ -167,7 +167,7 @@ function defaultReading(): V1ReadingPreferences {
 }
 
 function defaultDevice(): V1ReaderDevicePreferences {
-  return { candidatePanelOpen: true, candidatePanelWidth: 380, highlightEnabled: true, pdfZoom: 'fit-width' }
+  return { candidatePanelOpen: true, candidatePanelWidth: 285, highlightEnabled: true, pdfZoom: 'fit-width' }
 }
 
 function readDevicePreferences(): V1ReaderDevicePreferences {

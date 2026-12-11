@@ -223,7 +223,7 @@
               </select>
               <span class="v1-form-hint">与阅读器设备状态双向同步</span>
             </label>
-            <label>候选面板宽度 <input :value="documents.device.candidatePanelWidth" type="range" min="300" max="560" step="20" @input="updateDevice('candidatePanelWidth', $event)" /></label>
+            <label>候选面板宽度 <input :value="documents.device.candidatePanelWidth" type="range" min="285" max="560" step="5" aria-label="候选面板宽度" @input="updateDevice('candidatePanelWidth', $event)" /></label>
             <label><input :checked="documents.device.candidatePanelOpen" type="checkbox" @change="updateDeviceToggle('candidatePanelOpen', $event)" /> 默认展开候选面板</label>
             <label><input :checked="documents.device.highlightEnabled" type="checkbox" @change="updateDeviceToggle('highlightEnabled', $event)" /> 默认显示高亮</label>
             <p class="v1-form-hint">恢复阅读默认不清除文档位置、书签、笔记或候选。</p>
