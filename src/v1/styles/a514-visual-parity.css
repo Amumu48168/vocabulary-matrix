@@ -960,3 +960,11 @@ html[data-v1-active] .v1-a514-data-footer {justify-content:flex-end;border-top:1
 @media(max-width:760px) {
   html[data-v1-active] .v1-a514-data-content.has-task .v1-data-layout {grid-template-columns:minmax(0,1fr);}
 }
+
+/* Teleported data modals must remain scrollable in both themes and on narrow screens. */
+html[data-v1-active] .v1-a514-data-dialog .el-dialog__body {
+  max-height:calc(100dvh - 126px);
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+html[data-v1-active] .v1-a514-data-content .v1-data-history button span {overflow-wrap:anywhere;}
