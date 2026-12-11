@@ -126,6 +126,11 @@ await viewport(1440, 900, false)
 await navigate('/v1/learning')
 await resetLearning()
 await navigate('/v1/learning')
+const landing = await evaluate(`({ goal: Boolean(document.querySelector('.v1-a514-learning-goal')), modes: document.querySelectorAll('.v1-a514-mode-entry').length, recent: Boolean(document.querySelector('.v1-a514-learning-recent')), config: Boolean(document.querySelector('.v1-learning-config')) })`)
+record('D3：A5.14 学习中心独立入口、真实目标与最近记录', landing.goal && landing.modes === 3 && landing.recent && !landing.config, JSON.stringify(landing))
+await clickVisibleText('开始学习', '.v1-a514-learning-goal button')
+await sleep(500)
+record('D3：开始学习进入独立配置而不立即创建会话', await evaluate(`location.search.includes('configure=1') && !!document.querySelector('.v1-learning-config') && !window.__VM_V1_TEST__.learning.activeSession`))
 
 const config = await evaluate(`({
   modes: [...document.querySelectorAll('.v1-learning-mode')].map((node) => node.innerText),
@@ -266,9 +271,9 @@ if (dayDetail.link) {
   await sleep(400)
 }
 
-await navigate('/v1/learning')
+await navigate('/v1/learning?configure=1')
 await resetLearning()
-await navigate('/v1/learning')
+await navigate('/v1/learning?configure=1')
 await clickVisibleText('到期复习')
 await clickVisibleText('开始学习')
 await sleep(500)
@@ -288,7 +293,7 @@ record('D3：单词本入口预选当前单词本', notebookPreselect.route.incl
 
 // 提前结束：活动会话结束后不可继续，记录保留为提前结束。
 await resetLearning()
-await navigate('/v1/learning')
+await navigate('/v1/learning?configure=1')
 await clickVisibleText('开始学习')
 await sleep(600)
 await clickVisibleText('暂停并返回')
@@ -309,7 +314,7 @@ record('D3：提前结束活动会话后不能继续', !endedSession.active && e
 
 // 响应丢失与稳定提交入口、有效时长可见
 await resetLearning()
-await navigate('/v1/learning')
+await navigate('/v1/learning?configure=1')
 await clickVisibleText('自定义', '.v1-quantity-chip')
 await setInput('.v1-custom-quantity', '1')
 await sleep(150)
@@ -357,7 +362,7 @@ record(
 
 // 键盘只注册一次：一次按键不产生两份反馈
 await resetLearning()
-await navigate('/v1/learning')
+await navigate('/v1/learning?configure=1')
 await clickVisibleText('自定义', '.v1-quantity-chip')
 await setInput('.v1-custom-quantity', '2')
 await sleep(150)
