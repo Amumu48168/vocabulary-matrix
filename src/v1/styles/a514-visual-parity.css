@@ -928,3 +928,35 @@ html[data-v1-active] .v1-a514-config-layout .v1-a514-learning-preferences {margi
   html[data-v1-active] .v1-a514-mode-entry {padding:10px;}
   html[data-v1-active] .v1-a514-config-layout {margin:0 auto;}
 }
+
+/* A5.14 modal data tools: original 430px dialog, with a wider task workspace
+   only when actual editable preview/result data requires it. */
+html[data-v1-active] .v1-a514-data-dialog {max-width:calc(100vw - 24px);}
+html[data-v1-active] .v1-a514-data-dialog .v1-a514-data-content {
+  display:flex;flex-direction:column;gap:12px;padding:0;min-height:0;
+  width:100%;max-width:none;height:auto;overflow:visible;
+}
+html[data-v1-active] .v1-a514-data-content .v1-data-layout {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;}
+html[data-v1-active] .v1-a514-data-content.has-task .v1-data-layout {grid-template-columns:minmax(230px,.8fr) minmax(0,1.2fr);}
+html[data-v1-active] .v1-a514-data-content .v1-data-panel {padding:0;background:transparent;border:0;border-radius:0;box-shadow:none;min-width:0;}
+html[data-v1-active] .v1-a514-data-content .v1-data-panel + .v1-data-panel {margin:0;}
+html[data-v1-active] .v1-a514-data-content .v1-data-panel h2 {font-size:15px;}
+html[data-v1-active] .v1-a514-data-content .v1-form-hint {font-size:12px;line-height:1.6;margin:0;}
+html[data-v1-active] .v1-a514-data-content .v1-form-row {display:flex;align-items:flex-start;flex-direction:column;gap:5px;}
+html[data-v1-active] .v1-a514-data-content .v1-form-row select {width:100%;max-width:none;min-height:36px;}
+html[data-v1-active] .v1-a514-data-content .v1-file-drop {text-align:left;border-radius:12px;background:transparent;padding:10px;}
+html[data-v1-active] .v1-a514-data-content .v1-file-drop input {display:block;width:100%;font-size:13px;}
+html[data-v1-active] .v1-a514-data-content .v1-file-drop strong {font-size:13px;}
+html[data-v1-active] .v1-a514-data-content .v1-file-drop span {font-size:12px;}
+html[data-v1-active] .v1-a514-data-content .v1-template-actions {display:flex;flex-wrap:wrap;gap:7px;}
+html[data-v1-active] .v1-a514-data-content .v1-template-actions .v1-form-hint {flex:1 0 100%;}
+html[data-v1-active] .v1-a514-data-content .v1-import-table-wrap {max-width:100%;overflow:auto;border-radius:12px;}
+html[data-v1-active] .v1-a514-data-content .v1-import-table th,
+html[data-v1-active] .v1-a514-data-content .v1-import-table td,
+html[data-v1-active] .v1-a514-data-content .v1-import-table input {font-size:12px;}
+html[data-v1-active] .v1-a514-data-content .v1-import-counts {display:flex;flex-wrap:wrap;gap:6px;}
+html[data-v1-active] .v1-a514-data-content .v1-data-history button {min-width:0;text-align:left;}
+html[data-v1-active] .v1-a514-data-footer {justify-content:flex-end;border-top:1px solid var(--v1-border);padding-top:10px;}
+@media(max-width:760px) {
+  html[data-v1-active] .v1-a514-data-content.has-task .v1-data-layout {grid-template-columns:minmax(0,1fr);}
+}
