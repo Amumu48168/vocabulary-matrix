@@ -284,3 +284,5 @@ ADR-009候选：不透明256-bit会话secret，HttpOnly/Secure同源Cookie，DB�
 
 ### v0.1-recheck 边界复核
 远端JSON回读后修正响应中的短期proof/CSRF/ticket误标writeOnly、文件夹未分类筛选和选择范围oneOf、可选单词本空数组、批量候选空释义仅单项、文档批量硬删二次确认。原件/导出/头像的原生下载与PDF Range仍为待审协议，不能因浏览器无法设置自定义Header而放松账户上下文检查。追加路径模板等价性检查，未做独立OpenAPI规范验证或运行测试。
+## M3-10 v0.2-review 增量合并
+当前openapi.json为215操作/182路径/138Schema，64个待域审操作；旧章节数量为历史v0.1。合并上传阶段/多重复目标、配额可上传余额、任务事件版本、取消202、选择domain、页hash/位置状态、文档生命周期、撤销组期限、导出失效、学习翻面/范围及心跳、PDF Range 206/416、注销/单项硬删202与受限回执查询。上述状态/字段仍候选；批量删除pending、确认协议、授权证明、精确错误/DTO、历史摘要等残余见M3-10-AUDIT.md。未执行标准独立验证，不能直接生成实施SDK。旧接口清单新增 GET /deletions/{operation_id}/receipt (getDeletionReceipt；ACC-009/DAT-001/002)，非公开账户目录。

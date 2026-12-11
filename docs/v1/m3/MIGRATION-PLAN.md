@@ -3,11 +3,11 @@
 ## 1. 分阶段Alembic候选
 | revision候选 | 范围 | 依赖与校验 |
 |---|---|---|
-| 001_core_identity | users、身份/凭据/会话、challenge/grant、限流、安全事件/outbox、invite、command_receipts、deletion_operations | 先定认证ADR；所有权/渠道唯一、并发撤销/最后渠道、非认证无owner的短期数据；暂不建立avatar循环FK |
+| 001_core_identity | users、身份/凭据/会话、challenge/grant、限流、安全事件/outbox、invite、command_receipts、deletion_operations、maintenance_jobs | 先定认证ADR；所有权/渠道唯一、并发撤销/最后渠道、非认证无owner的短期数据；暂不建立avatar循环FK |
 | 002_vocabulary | 历史十表 + vocabulary_source_links | 先users/source，后word/content/关联；source_id非空，复合FK、软删唯一、排序/快照/来源链；users设置注册事务 |
 | 003_learning | word_masteries、sessions、queue、feedback、segments、daily_goal_snapshots | 引用词库/本/session；单活跃会话、幂等/历史live与snapshot分离；新词初始化0；已批准规则测试 |
-| 004_storage | storage_accounts、stored_files、reservations | users已存在；后置users.avatar_file_id复合FK；quota初值精确字节待审；M4头像如需此revision提前到P0，不硬等M5 |
-| 005_documents | folders、documents、pages、page_heads、positions、bookmarks、notes | 文件依赖、非唯一hash、版本锚点；先document再pages/head |
+| 004_storage | storage_accounts、stored_files、storage_reservations | users已存在；后置users.avatar_file_id复合FK；quota初值精确字节待审；M4头像如需此revision提前到P0，不硬等M5 |
+| 005_documents | folders、documents、pages、page_heads、positions、bookmarks、notes、document_upload_batches/items、selection_snapshots/items | 文件依赖、非唯一hash、版本锚点；先document再pages/head |
 | 006_tasks_extraction | tasks/task_items、candidates/occurrences、review_events、collection_batches/effects | 先文档；candidate selected_occurrence后置FK；active唯一；通知/注销不依赖浏览器；M5完整任务闭环 |
 | 007_data_exchange | import_runs/rows、export_runs | M6；已有任务/文件/词库；24h/30天与重试 |
 revision编号仅工作草案，正式Alembic revision ID生成后记录；保持单线head，M3-05/06/09修订字段和依赖后再实施。M4=P0真实词汇学习及适用账户/安全；M5=P1文档知识闭环；M6=P2完整体验及补齐渠道；M7发布候选；M8正式发布。禁止为了分批阶段暂时关闭owner/安全约束。
@@ -31,3 +31,5 @@ revision编号仅工作草案，正式Alembic revision ID生成后记录；保�
 | 真实灾备及版本恢复 | RPO24h/RTO4h、30天独立加密备份；恢复前重放注销/永久删除保护，旧身份会话不复活；实际结果待演练 |
 | 性能及回归 | 50k词/10k本内词、查询计划、真实延迟、前端M2与V0.9回归；不以M2合成数据承诺生产SLA |
 必须使用真实PostgreSQL集成/并发测试，不能SQLite代替。每个revision保留schema快照/upgrade记录、约束验证、非破坏性回滚说明；生产数据库管理员操作需明确授权。实际清理、任务外部日志协议、密钥和备份/恢复、容量与依赖版本在M3-06/09闭合。没有执行任何迁移命令、数据库DDL、真实安全或性能测试。
+
+M3-10 v0.2-review：54表候选及页head复合FK、事件版本、文件发布、删除代次/回执字段已并入目录，005在文档/文件/预留父表之后建上传项及选择快照，maintenance_jobs前移001以支持P0安全清理/衰减；不提前实现未授权任务。M3-10-AUDIT.md残余阻塞仍需处理，未执行DDL或生成真实Alembic版本。

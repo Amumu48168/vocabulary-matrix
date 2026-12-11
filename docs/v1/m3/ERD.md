@@ -1,6 +1,6 @@
 # M3-04｜分域实体关系图（ERD v0.1-review）
 
-日期2026-12-11。字段/PK/FK/索引以 DATABASE-DESIGN.md 目录为准；关系图仅显示主要逻辑关联，不将历史快照伪画成必须存在的FK，不显示每个重复的users所有权边。共 49 张候选表，关系图包含所有表名；引用可空及复合owner键看字段目录。M4未授权。
+日期2026-12-11。字段/PK/FK/索引以 DATABASE-DESIGN.md 目录为准；关系图仅显示主要逻辑关联，不将历史快照伪画成必须存在的FK，不显示每个重复的users所有权边。共 54 张候选表，关系图包含所有表名；引用可空及复合owner键看字段目录。M4未授权。
 ## 1. 账户与共用基础
 ```mermaid
 erDiagram
@@ -110,3 +110,22 @@ erDiagram
  STORED_FILES o|--o{ EXPORT_RUNS : result_file
 ```
 candidate selected_occurrence 可空，后置复合FK(id,candidate_id,document_id,user_id)；原文版本/身份/owner一致。任务历史清理不删除独立来源/反馈/词汇。通用收据及逐行结果保证重试不重复。ERD为Mermaid源码，未渲染验证，也未转DDL。
+
+## 6. M3-10 补充持久实体（v0.2-review）
+```mermaid
+erDiagram
+ USERS ||--o{ DOCUMENT_UPLOAD_BATCHES : uploads
+ DOCUMENT_UPLOAD_BATCHES ||--o{ DOCUMENT_UPLOAD_ITEMS : items
+ STORAGE_RESERVATIONS o|--o{ DOCUMENT_UPLOAD_ITEMS : reserves
+ STORED_FILES o|--o{ DOCUMENT_UPLOAD_ITEMS : stages
+ DOCUMENT_FOLDERS o|--o{ DOCUMENT_UPLOAD_ITEMS : target
+ DOCUMENTS o|--o{ DOCUMENT_UPLOAD_ITEMS : chosen_or_result
+ USERS ||--o{ SELECTION_SNAPSHOTS : freezes
+ SELECTION_SNAPSHOTS ||--o{ SELECTION_ITEMS : fixed_ids
+ MAINTENANCE_JOBS {
+  uuid id PK
+  uuid owner_id
+  string stable_key UK
+ }
+```
+选择项历史ID无live FK；维护任务可无有效owner，专用权限；文档上传目标/结果为两个可空owner FK。已有ERD任务/通知及候选位置的新增字段以字段目录为准。此图仍未独立渲染验证。
