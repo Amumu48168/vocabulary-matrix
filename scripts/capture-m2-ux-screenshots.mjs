@@ -65,7 +65,7 @@ const inspectGeometry = function inspectA514Geometry(name) {
   const one = (s) => rect(document.querySelector(s));
   const many = (s) => [...document.querySelectorAll(s)].map(rect);
   const result={name,path:location.pathname,query:location.search,viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,theme:document.documentElement.getAttribute('data-v1-theme'),pageOverflow:document.documentElement.scrollWidth-innerWidth,bodyBackground:getComputedStyle(document.body).backgroundImage,regions:{}};
-  for (const [key, selector] of Object.entries({sidebar:'.v1-sidebar-desktop',topbar:'.v1-topbar',main:'.v1-content',auth:'.v1-auth-card',settingsNav:'.v1-settings-nav',settingsContent:'.v1-settings-section',readerLeft:'.v1-reader-left',readerMain:'.v1-reader-main',readerTabs:'.v1-reader-left-tabs',table:'.v1-library-table',scrollArea:'.v1-table-wrap',footer:'.v1-vocabulary .v1-table-foot',loadMore:'.v1-vocabulary .v1-table-foot .v1-load-more',detail:'.v1-a514-inline-detail',learning:'.v1-learning-layout',task:'.v1-task-drawer'})) result.regions[key]=one(selector);
+  for (const [key, selector] of Object.entries({sidebar:'.v1-sidebar-desktop',topbar:'.v1-topbar',main:'.v1-content',auth:'.v1-auth-card',settingsNav:'.v1-settings-nav',settingsContent:'.v1-settings-section',readerLeft:'.v1-reader-left',readerMain:'.v1-reader-main',readerTabs:'.v1-reader-left-tabs',table:'.v1-library-table',scrollArea:'.v1-table-wrap',footer:'.v1-vocabulary .v1-table-foot',loadMore:'.v1-vocabulary .v1-table-foot .v1-load-more',detail:'.v1-a514-inline-detail',learning:'.v1-learning-layout',task:'.v1-task-drawer',dataDialog:'.v1-a514-data-dialog'})) result.regions[key]=one(selector);
   result.columns=many('.v1-library-table thead th');
   result.cards=many('.v1-notebook-card');
   result.categories=many('.v1-settings-nav button');
@@ -109,6 +109,11 @@ function verifyGeometry(m) {
     check('reader tabs on one horizontal line',m.tabs.length===3&&m.tabs.every(t=>t.textLines===1&&t.textFits&&near(t.y,m.tabs[0]?.y,1)),m.tabs)
   }
   if (/^16-setting-[1-6]\.png$/.test(m.name) && w===1440) check('settings content near 915px',near(r.settingsContent?.w,915,8),r.settingsContent)
+  if (['24-import.png','22-export.png'].includes(m.name)) {
+    check('data dialog 430px',near(r.dataDialog?.w,430,2),r.dataDialog)
+    check('data and storage background',r.settingsContent?.w>0 && Boolean(r.dataDialog),r.settingsContent)
+  }
+  if (m.name==='38-import-preview.png') check('editable preview wide dialog',r.dataDialog?.w>=800 && r.dataDialog?.right<=w+1,r.dataDialog)
   if (m.name==='26-login.png') {
     check('login width 460px',near(r.auth?.w,460,2),r.auth)
     check('login horizontally centered',near(r.auth?.x+(r.auth?.w??0)/2,w/2,2),r.auth)
