@@ -31,3 +31,5 @@ M3-08 v0.1：ADR-007/009/010/014前端接入候选细化，见 FRONTEND-INTEGRAT
 M3-09 v0.1：ADR-011/014及安全恢复候选细化见 TEST-DEPLOY-OPERATE.md、QUALITY-VALIDATION.md、OPERATIONS-RUNBOOK.md；45条NQ有验收责任，全部not_run。候选Python3.12/PG16、Node22/pnpm10、真实PG/CI/浏览器矩阵、性能分位及负载、告警与备份参数未批准/未实测。M3-06删除协议新增独立prepare及身份安全高水位建议，未知意图必须隔离，安全停服不算RTO通过；M3-10决定并合并契约，M7真实故障演练门禁。未修改workflow/业务源码、未采购部署。
 
 M3-10 R0：D01–06集中建议、C01–09残余门禁见 M3-10-AUDIT.md；数据库与API v0.2审查候选合并，不视为冻结或ADR批准。ADR-010 keyset及选择方案仍待审；不透明Cookie、独立删除准备日志、外部资格与质量口径等未批准。M3未通过，R1续审，M4未授权。
+
+M3-10-R1：建议两张短期认证表、预认证Cookie、用途/目标/当前证明、关系ID/version、学习操作权和独立心跳序号、预生成注销回执；历史中文必填非空为本轮推荐（R0倾向中文或英文，须明确决策），M2笔记四类机器码候选。D01–06未批准，C07外部日志与身份安全恢复待审；不关闭C01–09。见M3-10-R1-P0-CONTRACT.md/VALIDATION.md。

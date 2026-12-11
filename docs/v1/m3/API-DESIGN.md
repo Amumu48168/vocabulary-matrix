@@ -289,3 +289,5 @@ ADR-009候选：不透明256-bit会话secret，HttpOnly/Secure同源Cookie，DB�
 
 ## M3-10-R1 v0.3-review
 {"tables":56,"operations":218,"paths":185,"schemas":143,"refs":2787,"pending":94}。修订：预认证Cookie/context、用途绑定/当前和目标证明分离、密码操作分支；词典短期签名引用与历史中文非空候选、笔记分类候选、空词确认；关系ID及版本，学习device/session/owner_generation、翻面版本、心跳序号及临时auto-play；不可逆单项/批量操作ID、202 pending、注销预生成回执秘密及本人普通硬删查询。新增 PATCH /learning/sessions/{session_id}/auto-play、GET /deletions/{operation_id}、GET /deletion-batches/{batch_id}。具体命令和故障协议见 M3-10-R1-P0-CONTRACT.md，所有新技术选择仍待批准。普通命令错误集合/标准验证、领域语义/供应商实际验证未全部完成。禁止以机器Schema作为已批准实现契约。
+
+R1复核补充：最终218操作/185路径/144Schema/94待域审，新增DeletionBatchEnvelope保留历史部分/全失败语义并明确pending；去除未获批准的逐词时长字段、注销回执Header由securityScheme表达。详M3-10-R1-P0-CONTRACT.md、M3-10-R1-VALIDATION.md。8个选取Schema/27样例通过独立JSON Schema局部检查、20参考断言通过；未做整份OAS标准校验。

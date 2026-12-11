@@ -106,3 +106,5 @@
 
 ## M3-10-R1 v0.3-review
 {"tables":56,"operations":218,"paths":185,"schemas":143,"refs":2787,"pending":94}；JSON回读前机械检查本地ref、operationId、路径/参数/security引用、required、56表与ERD名称通过；新增3操作：setLearningSessionAutoPlay、getOwnedDeletionStatus、getOwnedDeletionBatch。此为结构核查，不是独立OpenAPI validator、DDL或真实接口测试。原215操作为历史R0。
+
+R1最终结构统计 {"tables":56,"operations":218,"paths":185,"schemas":144,"refs":2771,"pending":94}。两轮机械检查通过；局部Draft202012Validator手工转录8个Schema和27样例通过，非整份OAS验证。见M3-10-R1-VALIDATION.md。
