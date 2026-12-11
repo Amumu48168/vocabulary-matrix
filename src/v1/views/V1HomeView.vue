@@ -363,7 +363,7 @@ function continueSession(): void {
 
 async function startLearning(): Promise<void> {
   if (!activeSession.value) {
-    void router.push('/v1/learning')
+    void router.push({ path: '/v1/learning', query: { configure: '1' } })
     return
   }
   const sessionId = activeSession.value.id
@@ -391,7 +391,7 @@ function endBoundSession(sessionId: string): void {
     ElMessage.warning('未结束：会话已变化、已完成或当前设备不是原会话 owner')
     return
   }
-  void router.push('/v1/learning')
+  void router.push({ path: '/v1/learning', query: { configure: '1' } })
 }
 
 async function endSessionAndConfigure(): Promise<void> {
