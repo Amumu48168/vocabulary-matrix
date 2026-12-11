@@ -356,12 +356,13 @@ const multiPosImport = await evaluate(`(() => {
   const t=tc.createImportTask({fileName:'multi-pos.csv',format:'csv',rows,targetNotebookId:null})
   tc.advance(true);tc.advance(true)
   const preview=tc.getDataTask(t.task.id).previewRows.map(r=>r.status)
-  tc.confirmImportTask(t.task.id)
+  const confirm=tc.confirmImportTask(t.task.id)
   for(let i=0;i<3;i++)tc.advance(true)
   const done=tc.getDataTask(t.task.id)
-  return {manual,pos:l.toRow(w).partOfSpeech,preview,counts:done.resultCounts,score:w.score,senses:w.definitions.map(d=>({text:d.text,pos:d.partOfSpeech})),source:w.sources.some(s=>s.title.includes('multi-pos.csv'))}
+  const counts=JSON.parse(JSON.stringify(done.resultCounts))
+  return {manual,pos:l.toRow(w).partOfSpeech,preview,counts,status:done.status,reason:done.reason,confirm:confirm.status,processedIndex:done.processedIndex,score:w.score,senses:w.definitions.map(d=>({text:d.text,pos:d.partOfSpeech})),source:w.sources.some(s=>s.title.includes('multi-pos.csv'))}
 })()`)
-record('R7.2：手动及导入同文本不同明确词性合并，重复跳过且保留来源/熟练度',multiPosImport.manual==='n. / adj.'&&multiPosImport.pos==='n. / adj. / v.'&&multiPosImport.preview.join(',')==='merge,duplicate'&&multiPosImport.counts.merged===1&&multiPosImport.counts.duplicate===1&&multiPosImport.score===70&&multiPosImport.senses.length===4&&multiPosImport.source,JSON.stringify(multiPosImport))
+record('R7.2：手动及导入同文本不同明确词性合并，重复跳过且保留来源/熟练度',multiPosImport.manual==='n. / adj.'&&multiPosImport.pos==='n. / adj. / v.'&&multiPosImport.preview.join(',')==='merge,duplicate'&&multiPosImport.confirm==='started'&&multiPosImport.status==='completed'&&multiPosImport.processedIndex===2&&multiPosImport.counts.merged===1&&multiPosImport.counts.duplicate===1&&multiPosImport.counts.added===0&&multiPosImport.counts.failed===0&&multiPosImport.counts.skipped===0&&multiPosImport.score===70&&multiPosImport.senses.length===4&&multiPosImport.source,JSON.stringify(multiPosImport))
 
 const cancelImport = await evaluate(`(async () => {
   const b = window.__VM_V1_TEST__

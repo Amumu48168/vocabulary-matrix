@@ -327,23 +327,57 @@ async function main() {
   await evaluate(`window.__VM_V1_TEST__.library.resetSeed()`)
   await sleep(500)
 
+  // Measure a real route transition, not a click on the current route.
+  await navigate('/v1/home')
   const stressCount = await evaluate(`window.__VM_V1_TEST__.loadStressVocabularyForTests(50000)`)
-  const started = Date.now()
-  await evaluate(`document.querySelector('a[href="/v1/vocabulary"]')?.click()`)
-  await sleep(1500)
-  const stress = await evaluate(`(() => { const b = window.__VM_V1_TEST__; return { words: b.library.activeWords.length, rows: document.querySelectorAll('.v1-library-table tbody tr').length, title: document.querySelector('.v1-topbar-title h1')?.textContent?.trim(), first: document.querySelector('.v1-library-table tbody .v1-term')?.textContent?.trim() } })()`)
-  const searchStarted = Date.now()
-  await setInput('.v1-topbar-search input', 'uxstress049999')
-  await sleep(800)
-  const stressSearch = await evaluate(`({ rows: document.querySelectorAll('.v1-library-table tbody tr').length, term: document.querySelector('.v1-library-table tbody .v1-term')?.textContent?.trim() })`)
-  record('UX-CR-04：50k 合成词压力下首屏仍 50 行、全量搜索可定位末尾词', stressCount >= 50050 && stress.rows === 50 && stress.words >= 50050 && stressSearch.term === 'uxstress049999', JSON.stringify({ stressCount, stress, stressSearch, routeMs: Date.now() - started, searchMs: Date.now() - searchStarted }))
-
-  await setInput('.v1-topbar-search input', '')
-  await sleep(500)
-  await click('.v1-load-more')
-  await sleep(700)
-  const stressMore = await evaluate(`document.querySelectorAll('.v1-library-table tbody tr').length`)
-  record('UX-CR-04：50k 压力下加载更多从 50 增至 100', stressMore === 100, `rows=${stressMore}`)
+  const measured = await evaluate(`(async () => {
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+    const ready=async (predicate,start,label)=>{
+      while(!predicate()){
+        if(performance.now()-start>10000)throw new Error(label+' did not become ready')
+        await frame()
+      }
+      await frame();await frame()
+      if(!predicate())throw new Error(label+' was not stable')
+      return Math.round(performance.now()-start)
+    }
+    const rows=()=>document.querySelectorAll('.v1-library-table tbody tr')
+    const term=()=>document.querySelector('.v1-library-table tbody .v1-term')?.textContent?.trim()
+    const matches=()=>Number(document.querySelector('.v1-a514-match-count')?.textContent?.trim().split(' ')[0])
+    const total=window.__VM_V1_TEST__.library.activeWords.length
+    const routeLink=document.querySelector('a[href="/v1/vocabulary"]')
+    if(location.pathname!=='/v1/home'||!routeLink||document.querySelector('.v1-library-table'))throw new Error('Invalid performance start route')
+    await frame();await frame()
+    const routeStart=performance.now()
+    routeLink.click()
+    const routeMs=await ready(()=>location.pathname==='/v1/vocabulary'&&rows().length===50&&matches()===total,routeStart,'vocabulary route')
+    const stress={words:total,rows:rows().length,title:document.querySelector('.v1-topbar-title h1')?.textContent?.trim(),first:term()}
+    const input=document.querySelector('.v1-topbar-search input')
+    if(!input)throw new Error('Missing search field')
+    const setQuery=value=>{
+      const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set
+      if(setter)setter.call(input,value);else input.value=value
+      input.dispatchEvent(new Event('input',{bubbles:true}))
+      input.dispatchEvent(new Event('change',{bubbles:true}))
+    }
+    const searchStart=performance.now()
+    setQuery('uxstress049999')
+    const searchMs=await ready(()=>rows().length===1&&term()==='uxstress049999'&&matches()===1,searchStart,'search')
+    const stressSearch={rows:rows().length,term:term()}
+    const clearStart=performance.now()
+    setQuery('')
+    const clearMs=await ready(()=>rows().length===50&&matches()===total,clearStart,'clear search')
+    const more=document.querySelector('.v1-load-more')
+    if(!more)throw new Error('Missing load more')
+    const moreStart=performance.now()
+    more.click()
+    const moreMs=await ready(()=>rows().length===100&&matches()===total,moreStart,'load more')
+    return {stress,stressSearch,stressMore:rows().length,routeMs,searchMs,clearMs,moreMs}
+  })()`)
+  const { stress, stressSearch, stressMore, routeMs, searchMs, clearMs, moreMs } = measured
+  record('UX-CR-04：50k 合成词压力下首屏仍 50 行、全量搜索可定位末尾词', stressCount >= 50050 && stress.rows === 50 && stress.words >= 50050 && stressSearch.term === 'uxstress049999', JSON.stringify({ stressCount, stress, stressSearch, routeMs, searchMs, clearMs, moreMs, measurement: 'browser-performance-now / actual rendered result + two frames; warm SPA route from home; dev mock only' }))
+  record('UX-CR-04：50k 压力下加载更多从 50 增至 100', stressMore === 100, `rows=${stressMore}; moreMs=${moreMs}`)
+  record('UX-CR-04：50k 前端模拟性能目标（首屏≤2000ms、搜索≤500ms）',routeMs<=2000&&searchMs<=500,JSON.stringify({routeMs,searchMs,clearMs,moreMs,scope:'CI headless Vite dev / synthetic fixture; not production SLA'}))
 
   await evaluate('window.__VM_V1_TEST__.library.resetSeed()')
   await evaluate('window.__VM_V1_TEST__.library.setPersistencePausedForTests(false)')

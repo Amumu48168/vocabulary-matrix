@@ -75,7 +75,7 @@ export function installV1TestBridge(pinia: Pinia): void {
             mastered: false,
             addedAt: base.addedAt,
             deletedAt: null,
-            definitions: [{ ...base.definitions[0], id: `ux-stress-def-${suffix}`, text: `压力测试释义 ${suffix}`, deletedAt: null }],
+            definitions: [{ ...base.definitions[0], id: `ux-stress-def-${suffix}`, text: `压力测试释义 ${suffix}`, partOfSpeech: 'n.', deletedAt: null }],
             notebookLinks: [],
             sources: [],
             phrases: [],
