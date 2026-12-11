@@ -29,3 +29,5 @@ M3-07 v0.1：ADR-011/012/006/009候选公开资料核查见 PROVIDER-SELECTION.m
 M3-08 v0.1：ADR-007/009/010/014前端接入候选细化，见 FRONTEND-INTEGRATION.md/FRONTEND-INTEGRATION-VALIDATION.md。服务器唯一业务权威，真实构建禁止mock/本地业务双写与失败回退，context+generation全生命周期隔离；设备白名单、版本化保存、cursor/选择、反馈回执、文件Range/受控下载、任务轮询均待联合契约及M3-09/10验收。现有Axios/PDF.js未安装，未生成客户端；FE-R01–08待审，不批准M4。
 
 M3-09 v0.1：ADR-011/014及安全恢复候选细化见 TEST-DEPLOY-OPERATE.md、QUALITY-VALIDATION.md、OPERATIONS-RUNBOOK.md；45条NQ有验收责任，全部not_run。候选Python3.12/PG16、Node22/pnpm10、真实PG/CI/浏览器矩阵、性能分位及负载、告警与备份参数未批准/未实测。M3-06删除协议新增独立prepare及身份安全高水位建议，未知意图必须隔离，安全停服不算RTO通过；M3-10决定并合并契约，M7真实故障演练门禁。未修改workflow/业务源码、未采购部署。
+
+M3-10 R0：D01–06集中建议、C01–09残余门禁见 M3-10-AUDIT.md；数据库与API v0.2审查候选合并，不视为冻结或ADR批准。ADR-010 keyset及选择方案仍待审；不透明Cookie、独立删除准备日志、外部资格与质量口径等未批准。M3未通过，R1续审，M4未授权。
