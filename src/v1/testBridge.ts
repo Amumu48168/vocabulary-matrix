@@ -22,6 +22,7 @@ export interface V1TestBridge {
   documents: ReturnType<typeof useV1DocumentStore>
   account: ReturnType<typeof useV1AccountStore>
   useFixtureAccount: () => string
+  loadStressVocabularyForTests: (count: number) => number
   taskCenter: ReturnType<typeof useV1TaskCenterStore>
   settings: ReturnType<typeof useV1SettingsStore>
   preferences: ReturnType<typeof useV1Preferences>
@@ -55,6 +56,39 @@ export function installV1TestBridge(pinia: Pinia): void {
     documents: useV1DocumentStore(pinia),
     account: useV1AccountStore(pinia),
     useFixtureAccount: () => useV1AccountStore(pinia).useFixtureForTests(),
+    loadStressVocabularyForTests: (count: number) => {
+      const lib = useV1LibraryStore(pinia)
+      lib.setPersistencePausedForTests(true)
+      const base = lib.activeWords[0]
+      if (!base) return 0
+      for (let offset = 0; offset < count; offset += 1000) {
+        const batch: Array<(typeof lib.words)[number]> = []
+        for (let index = offset; index < Math.min(count, offset + 1000); index += 1) {
+          const suffix = String(index).padStart(6, '0')
+          batch.push({
+            ...base,
+            id: `ux-stress-${suffix}`,
+            term: `uxstress${suffix}`,
+            partOfSpeech: 'n.',
+            proficiency: 0,
+            score: index % 101,
+            mastered: false,
+            addedAt: base.addedAt,
+            deletedAt: null,
+            definitions: [{ ...base.definitions[0], id: `ux-stress-def-${suffix}`, text: `压力测试释义 ${suffix}`, deletedAt: null }],
+            notebookLinks: [],
+            sources: [],
+            phrases: [],
+            examples: [],
+            notes: [],
+            pronunciations: [],
+            learning: {},
+          } as (typeof lib.words)[number])
+        }
+        lib.words.push(...batch)
+      }
+      return lib.activeWords.length
+    },
     taskCenter: useV1TaskCenterStore(pinia),
     settings: useV1SettingsStore(pinia),
     preferences: useV1Preferences(pinia),

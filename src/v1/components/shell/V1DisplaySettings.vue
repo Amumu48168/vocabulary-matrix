@@ -1,7 +1,7 @@
 <template>
   <el-popover placement="top-start" :width="272" trigger="click" popper-class="v1-popover">
     <template #reference>
-      <button type="button" class="v1-side-tool" title="显示设置">
+      <button type="button" class="v1-side-tool v1-display-settings-trigger" title="显示设置">
         <el-icon><Setting /></el-icon>
         <span class="v1-side-tool-label">显示设置</span>
       </button>

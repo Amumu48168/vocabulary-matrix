@@ -24,9 +24,9 @@
           <strong>{{ selectedFile ? selectedFile.name : '选择 CSV 或 JSON 文件' }}</strong>
           <span>{{ selectedFile ? `${formatBytes(selectedFile.size)} · 等待校验` : '字段：term, partOfSpeech, definition' }}</span>
         </label>
-        <label class="v1-form-row"><span>目标笔记本（可选）</span>
+        <label class="v1-form-row"><span>目标单词本（可选）</span>
           <select v-model="targetNotebookId">
-            <option value="">不加入笔记本</option>
+            <option value="">不加入单词本</option>
             <option v-for="notebook in library.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
           </select>
         </label>

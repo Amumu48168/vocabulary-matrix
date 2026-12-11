@@ -63,7 +63,7 @@
         <button type="button" class="v1-text-button" @click="viewingPrevious = false">返回当前卡</button>
       </div>
       <h1>{{ previousResult.termSnapshot }}</h1>
-      <p class="v1-card-pos">{{ previousResult.notebookNamesSnapshot.join('、') || '未关联笔记本' }}</p>
+      <p class="v1-card-pos">{{ previousResult.notebookNamesSnapshot.join('、') || '未关联单词本' }}</p>
       <div class="v1-previous-result">
         <strong>{{ previousResult.result === 'know' ? '认识' : '不认识' }}</strong>
         <span>分数 {{ previousResult.scoreBefore }} → {{ previousResult.scoreAfter }}</span>

@@ -108,7 +108,7 @@ await viewport(1440, 900, false)
 await mkdir(OUT_DIR, { recursive: true })
 await navigate('/v1/learning')
 
-// 合成确定性历史：跨日、完成/提前结束、笔记本范围、有效时长。
+// 合成确定性历史：跨日、完成/提前结束、单词本范围、有效时长。
 const seedResult = await evaluate(`(() => {
   const b = window.__VM_V1_TEST__
   b.library.resetSeed()

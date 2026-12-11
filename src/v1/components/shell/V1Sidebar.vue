@@ -4,7 +4,7 @@
       <span class="v1-brand-mark">VM</span>
       <span v-if="!collapsed || mobile" class="v1-brand-copy">
         <strong>Vocabulary Matrix</strong>
-        <span>V1.0 · 原型</span>
+        <span>A5.14 · Daylight</span>
       </span>
     </router-link>
 
@@ -31,6 +31,7 @@
     </nav>
 
     <div class="v1-side-bottom">
+      <RouterLink to="/v1/welcome" class="v1-side-tool">产品介绍 / 登录</RouterLink>
       <V1DisplaySettings />
       <button
         v-if="!mobile"
@@ -45,7 +46,7 @@
         </el-icon>
         <span v-if="!collapsed" class="v1-side-tool-label">折叠侧栏</span>
       </button>
-      <p v-if="!collapsed || mobile" class="v1-side-note">模拟数据 · 本地原型</p>
+      <p v-if="!collapsed || mobile" class="v1-side-note">原型 · 合成数据</p>
     </div>
   </aside>
 </template>
@@ -83,7 +84,7 @@ const collapsed = computed(() => props.collapsed)
 const navItems = [
   { name: 'home', label: '首页', path: '/v1/home', icon: HomeFilled },
   { name: 'vocabulary', label: '个人词库', path: '/v1/vocabulary', icon: Collection },
-  { name: 'notebooks', label: '笔记本', path: '/v1/notebooks', icon: Notebook },
+  { name: 'notebooks', label: '单词本', path: '/v1/notebooks', icon: Notebook },
   { name: 'learning', label: '学习中心', path: '/v1/learning', icon: Reading },
   { name: 'documents', label: '文档库', path: '/v1/documents', icon: Document },
   { name: 'settings', label: '系统设置', path: '/v1/settings', icon: Setting },

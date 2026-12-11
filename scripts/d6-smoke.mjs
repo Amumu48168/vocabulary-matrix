@@ -135,7 +135,7 @@ const welcome = await evaluate(`({
   hasLogin: Boolean(document.querySelector('a[href="/v1/login"]')),
   hasShell: Boolean(document.querySelector('.v1-root')),
 })`)
-record('D6：公开介绍页可见且不加载业务壳', welcome.path === '/v1/welcome' && welcome.heading.includes('从阅读到掌握') && welcome.hasLogin && !welcome.hasShell, JSON.stringify(welcome))
+record('D6：公开介绍页可见且不加载业务壳', welcome.path === '/v1/welcome' && welcome.heading.includes('让词汇积累成为日常') && welcome.hasLogin && !welcome.hasShell, JSON.stringify(welcome))
 
 await navigate('/v1/home', 900)
 const guarded = await evaluate(`({ path: location.pathname, query: location.search })`)
@@ -188,6 +188,8 @@ await navigate('/v1/home', 850)
 // 手机号验证码新建账户
 await evaluate("window.__VM_V1_TEST__.account.logout(false)")
 await navigate('/v1/login', 900)
+await clickText('手机号', '.v1-auth-tabs button')
+await sleep(200)
 await setInput('.v1-auth-form .v1-form-row input', phone)
 await clickText('获取模拟验证码')
 await sleep(250)

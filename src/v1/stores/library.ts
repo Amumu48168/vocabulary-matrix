@@ -53,7 +53,7 @@ function seedNotebooks(): V1Notebook[] {
     return {
       id: notebook.id,
       name: notebook.name,
-      description: ['阅读积累', '商务表达', '考试高频词', '课堂笔记', '跨文化表达'][index] ?? '模拟笔记本',
+      description: ['阅读积累', '商务表达', '考试高频词', '课堂笔记', '跨文化表达'][index] ?? '模拟单词本',
       color: NOTEBOOK_COLORS[index % NOTEBOOK_COLORS.length],
       icon: NOTEBOOK_ICONS[index % NOTEBOOK_ICONS.length],
       wordOrder: linked.map((word) => word.id),
@@ -71,7 +71,7 @@ function seedAllNotebooks(): V1Notebook[] {
     {
       id: 'v1-trash-nb-1',
       name: '旧版讲义生词',
-      description: '已删除的演示笔记本。',
+      description: '已删除的演示单词本。',
       color: '#F1F5F9',
       icon: 'FolderOpened',
       wordOrder: [],
@@ -261,7 +261,14 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
   const notebooks = ref<V1Notebook[]>(disk?.notebooks ?? (seededAccount ? seedAllNotebooks() : []))
   const version = ref(0)
 
+  let persistencePausedForTests = false
+
+  function setPersistencePausedForTests(value: boolean): void {
+    persistencePausedForTests = value
+  }
+
   function persist(): void {
+    if (persistencePausedForTests) return
     try {
       localStorage.setItem(
         accountStorageKey(LIBRARY_STORAGE_KEY),
@@ -339,7 +346,8 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
       id: word.id,
       term: word.term,
       partOfSpeech: word.partOfSpeech,
-      definition: activeDefinitions(word)[0]?.text ?? '',
+      // 当前冻结模型词性在词级；释义逐条保留，列表聚合去重。多词性行级结构记录为 UX-CR-02 待决策。
+      definition: activeDefinitions(word).map((item) => item.text).join('；'),
       notebooks: activeNotebookRefs(word),
       addedAt: word.addedAt,
       proficiency: word.proficiency,
@@ -996,5 +1004,6 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     applyLearningScore,
     resetSeed,
     resetEmpty,
+    setPersistencePausedForTests,
   }
 })

@@ -115,7 +115,7 @@ export async function simulateBatchAdd(
       return { id: row.id, term: row.term, status: 'failure', reason: '模拟网络失败，可重试' }
     }
     if (index === 4) {
-      return { id: row.id, term: row.term, status: 'skipped', reason: '已在目标笔记本中' }
+      return { id: row.id, term: row.term, status: 'skipped', reason: '已在目标单词本中' }
     }
     return { id: row.id, term: row.term, status: 'success', reason: '模拟加入成功' }
   })

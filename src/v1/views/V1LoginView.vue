@@ -21,6 +21,8 @@
       </section>
 
       <section class="v1-auth-card" aria-label="登录与注册">
+        <h1 class="v1-auth-title">登录 / 注册</h1>
+        <p class="v1-auth-subtitle">仅使用合成身份。请勿输入真实手机号、邮箱或密码。</p>
         <div v-if="account.isAuthenticated" class="v1-auth-current">
           <h2>当前已登录</h2>
           <p>{{ account.currentAccount?.nickname }} · {{ account.currentAccount?.id }}</p>
@@ -55,9 +57,9 @@
 
           <template v-else>
             <div class="v1-auth-tabs" role="tablist" aria-label="登录渠道">
-              <button type="button" role="tab" :aria-selected="channel === 'wechat'" :class="{ active: channel === 'wechat' }" @click="channel = 'wechat'">微信</button>
-              <button type="button" role="tab" :aria-selected="channel === 'phone'" :class="{ active: channel === 'phone' }" @click="channel = 'phone'">手机号</button>
               <button type="button" role="tab" :aria-selected="channel === 'email'" :class="{ active: channel === 'email' }" @click="channel = 'email'">邮箱</button>
+              <button type="button" role="tab" :aria-selected="channel === 'phone'" :class="{ active: channel === 'phone' }" @click="channel = 'phone'">手机号</button>
+              <button type="button" role="tab" :aria-selected="channel === 'wechat'" :class="{ active: channel === 'wechat' }" @click="channel = 'wechat'">微信</button>
             </div>
 
             <div v-if="channel === 'wechat'" class="v1-auth-wechat">
@@ -154,7 +156,7 @@ import type { V1AccountOperationResult, V1AuthChannelType, V1VerificationRequest
 
 const account = useV1AccountStore()
 const route = useRoute()
-const channel = ref<'wechat' | 'phone' | 'email'>('phone')
+const channel = ref<'wechat' | 'phone' | 'email'>('email')
 const authMethod = ref<'code' | 'password'>('code')
 const identifier = ref('')
 const code = ref('')

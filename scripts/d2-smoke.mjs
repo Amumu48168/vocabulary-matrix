@@ -222,32 +222,38 @@ async function main() {
   })`)
   record('D1 修复：调试控制收纳在工具栏', debugLayout.inToolbar && debugLayout.closedHeight < 40, JSON.stringify(debugLayout))
   const profAlignment = await evaluate(`(() => {
-    const values = [...document.querySelectorAll('.v1-table tbody tr .v1-prof')].slice(0, 10).map((node) => Math.round(node.getBoundingClientRect().left))
+    const values = [...document.querySelectorAll('.v1-table tbody tr .v1-score-cell')].slice(0, 10).map((node) => Math.round(node.getBoundingClientRect().left + node.getBoundingClientRect().width / 2))
     return new Set(values).size
   })()`)
-  record('D1 修复：熟练度标记稳定对齐', profAlignment === 1, `unique_left=${profAlignment}`)
+  record('D1 修复：熟练度百分比列稳定居中', profAlignment === 1, `unique_center=${profAlignment}`)
 
-  await evaluate(`document.querySelector('.v1-sidebar-desktop .v1-side-tool')?.click()`)
+  await evaluate(`document.querySelector('.v1-display-settings-trigger')?.click()`)
   await sleep(200)
   await clickVisibleText('宽松', '.v1-segmented button')
-  await click('.v1-page-head')
+  await evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))')
   await sleep(250)
-  const comfortableActions = await evaluate(`({
-    rowHeight: Math.round(document.querySelector('.v1-table tbody tr')?.getBoundingClientRect().height || 0),
-    buttonHeight: Math.round(document.querySelector('.v1-actions-cell .v1-text-button')?.getBoundingClientRect().height || 0),
-    buttonLines: document.querySelector('.v1-actions-cell .v1-text-button')?.getClientRects().length,
-    whiteSpace: getComputedStyle(document.querySelector('.v1-actions-cell .v1-text-button')).whiteSpace,
-  })`)
+  const fixedLayout = await evaluate(`(() => {
+    const rows = [...document.querySelectorAll('.v1-library-table tbody tr')].slice(0, 5)
+    const cells = [...document.querySelectorAll('.v1-library-table tbody tr:first-child td')]
+    return {
+      rowHeight: Math.round(rows[0]?.getBoundingClientRect().height || 0),
+      rowHeights: new Set(rows.map((row) => Math.round(row.getBoundingClientRect().height))).size,
+      cells: cells.length,
+      headers: [...document.querySelectorAll('.v1-library-table thead th')].map((node) => node.textContent.trim()),
+      whiteSpace: getComputedStyle(cells[1]).whiteSpace,
+      overflow: getComputedStyle(cells[1]).overflow,
+    }
+  })()`)
   record(
-    'D1 修复：宽松密度操作按钮单行',
-    comfortableActions.rowHeight >= 50 && comfortableActions.buttonHeight <= 28 && comfortableActions.whiteSpace === 'nowrap',
-    JSON.stringify(comfortableActions),
+    'D1 修复：词库固定 46px 且四列单行省略',
+    fixedLayout.rowHeight === 46 && fixedLayout.rowHeights === 1 && fixedLayout.cells === 5 && fixedLayout.whiteSpace === 'nowrap' && fixedLayout.overflow === 'hidden',
+    JSON.stringify(fixedLayout),
   )
-  await evaluate(`document.querySelector('.v1-sidebar-desktop .v1-side-tool')?.click()`)
+  await evaluate(`document.querySelector('.v1-display-settings-trigger')?.click()`)
   await sleep(200)
   await clickVisibleText('紧凑', '.v1-segmented button')
-  await click('.v1-page-head')
-  await sleep(250)
+  await evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))')
+  await sleep(200)
 
   await evaluate(`(() => {
     const b = window.__VM_V1_TEST__
@@ -271,17 +277,19 @@ async function main() {
   await viewport(390, 844, true)
   const mobileFooter = await evaluate(`(() => {
     const foot = document.querySelector('.v1-table-foot')
-    const next = document.querySelector('.el-pagination .btn-next')
+    const more = document.querySelector('.v1-load-more')
     const r = foot?.getBoundingClientRect()
-    const n = next?.getBoundingClientRect()
-    return { footBottom: r ? Math.round(r.bottom) : -1, viewport: window.innerHeight, nextVisible: Boolean(n && n.bottom <= window.innerHeight + 1) }
+    return { footBottom: r ? Math.round(r.bottom) : -1, viewport: window.innerHeight, moreVisible: Boolean(more && more.getBoundingClientRect().bottom <= window.innerHeight + 1), pageOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth }
   })()`)
-  record('D1 修复：390 底部分页完整可见', mobileFooter.footBottom <= mobileFooter.viewport && mobileFooter.nextVisible, JSON.stringify(mobileFooter))
-  await click('.el-pagination .btn-next')
+  record('D1 修复：390 底部加载更多完整可见且无页面横向溢出', mobileFooter.footBottom <= mobileFooter.viewport && mobileFooter.moreVisible && !mobileFooter.pageOverflow, JSON.stringify(mobileFooter))
+  const mobileBefore = await evaluate(`document.querySelectorAll('.v1-library-table tbody tr').length`)
+  await click('.v1-load-more')
   await sleep(500)
-  const page2Rows = await evaluate(`document.querySelectorAll('.v1-table tbody tr').length`)
-  record('D1 修复：390 底部分页可操作', page2Rows > 0 && page2Rows < 50, `page2_rows=${page2Rows}`)
-  await click('.el-pagination .btn-prev')
+  const mobileAfter = await evaluate(`document.querySelectorAll('.v1-library-table tbody tr').length`)
+  record('D1 修复：390 可加载更多并终止于实际总数', mobileAfter > mobileBefore, `${mobileBefore}→${mobileAfter}`)
+  await viewport(1440, 900, false)
+  await sleep(400)
+
   await viewport(1440, 900, false)
   await sleep(400)
 
@@ -375,60 +383,63 @@ async function main() {
   await sleep(300)
 
   // Notebook create -> add -> remove -> re-add -> delete -> restore
-  await clickSidebar('笔记本')
+  await clickSidebar('单词本')
   await sleep(500)
-  await clickByText('新建笔记本')
+  await clickByText('新建单词本')
   await sleep(300)
-  await setInputVisible('.v1-dialog input', 'D2 验证笔记本')
+  await setInputVisible('.v1-dialog input', 'D2 验证单词本')
   await clickVisibleText('保存（模拟）')
   await sleep(500)
-  record('D2：创建笔记本且允许同名', await evaluate(`document.body.innerText.includes('D2 验证笔记本')`))
-  await clickByText('D2 验证笔记本', '.v1-notebook-card')
+  record('D2：创建单词本且允许同名', await evaluate(`document.body.innerText.includes('D2 验证单词本')`))
+  await clickByText('D2 验证单词本', '.v1-notebook-card')
   await sleep(500)
-  record('D2：进入笔记本详情', await evaluate(`location.pathname.startsWith('/v1/notebooks/')`))
+  record('D2：进入单词本详情', await evaluate(`location.pathname.startsWith('/v1/notebooks/')`))
   await clickByText('添加已有词汇')
   await sleep(300)
   await evaluate(`document.querySelector('.v1-candidate')?.click()`)
   await sleep(500)
   const notebookCount1 = await evaluate(`document.querySelectorAll('.v1-notebook-table tbody tr').length`)
-  record('D2：添加已有词汇到笔记本', notebookCount1 === 1, `rows=${notebookCount1}`)
-  await clickByText('移除', '.v1-notebook-table tbody tr button')
+  record('D2：添加已有词汇到单词本', notebookCount1 === 1, `rows=${notebookCount1}`)
+  await clickByText('编辑单词本')
+  await sleep(250)
+  await clickByText('移除', '.v1-notebook-manage-row button')
   await sleep(250)
   await clickConfirm('移除')
+  await clickByText('关闭', '.el-dialog__footer button')
   await sleep(400)
-  record('D2：移除笔记本关联', (await evaluate(`document.querySelectorAll('.v1-notebook-table tbody tr').length`)) === 0)
+  record('D2：移除单词本关联', (await evaluate(`document.querySelectorAll('.v1-notebook-table tbody tr').length`)) === 0)
   await clickByText('添加已有词汇')
   await sleep(300)
   await evaluate(`document.querySelector('.v1-candidate')?.click()`)
   await sleep(500)
   record('D2：重新添加为新关系', (await evaluate(`document.querySelectorAll('.v1-notebook-table tbody tr').length`)) === 1)
-  const notebookLinkedWord = await evaluate(`document.querySelector('.v1-notebook-table tbody tr strong')?.textContent || ''`)
+  const notebookLinkedWord = await evaluate(`document.querySelector('.v1-notebook-table tbody tr .v1-term')?.textContent || ''`)
 
-  await clickByText('删除笔记本')
+  await clickByText('删除单词本')
   await sleep(250)
   await clickConfirm('删除')
   await sleep(500)
-  record('D2：删除笔记本后进入列表', await evaluate(`location.pathname === '/v1/notebooks'`))
+  record('D2：删除单词本后进入列表', await evaluate(`location.pathname === '/v1/notebooks'`))
   await clickSidebar('个人词库')
   await sleep(400)
   record(
-    'D2：删除笔记本不删除个人词库词汇',
+    'D2：删除单词本不删除个人词库词汇',
     await evaluate(`document.body.innerText.includes(${JSON.stringify(String(notebookLinkedWord))})`),
     String(notebookLinkedWord),
   )
-  await clickSidebar('笔记本')
+  await clickSidebar('单词本')
   await sleep(300)
-  await clickByText('笔记本回收站')
+  await clickByText('单词本回收站')
   await sleep(500)
   const notebookTrashRows = await evaluate(`document.querySelectorAll('.v1-trash-row').length`)
-  record('D2：笔记本回收站可见', notebookTrashRows >= 2, `rows=${notebookTrashRows}`)
-  await clickIn('.v1-trash-row', 'D2 验证笔记本', '.v1-button--secondary')
+  record('D2：单词本回收站可见', notebookTrashRows >= 2, `rows=${notebookTrashRows}`)
+  await clickIn('.v1-trash-row', 'D2 验证单词本', '.v1-button--secondary')
   await sleep(200)
   await sleep(500)
-  await clickByText('← 返回笔记本')
+  await clickByText('← 返回单词本')
   await sleep(400)
-  record('D2：恢复笔记本后仍在列表', await evaluate(`document.body.innerText.includes('D2 验证笔记本')`))
-  await clickByText('笔记本回收站')
+  record('D2：恢复单词本后仍在列表', await evaluate(`document.body.innerText.includes('D2 验证单词本')`))
+  await clickByText('单词本回收站')
   await sleep(350)
   const notebookTrashBeforePermanent = await evaluate(`document.querySelectorAll('.v1-trash-row').length`)
   await clickIn('.v1-trash-row', '旧版讲义生词', '.v1-button--danger-ghost')
@@ -436,15 +447,15 @@ async function main() {
   await clickConfirm('永久删除')
   await sleep(450)
   const notebookTrashAfterPermanent = await evaluate(`document.querySelectorAll('.v1-trash-row').length`)
-  record('D2：笔记本永久删除需确认并生效', notebookTrashAfterPermanent === notebookTrashBeforePermanent - 1, `${notebookTrashBeforePermanent}→${notebookTrashAfterPermanent}`)
-  await clickByText('← 返回笔记本')
+  record('D2：单词本永久删除需确认并生效', notebookTrashAfterPermanent === notebookTrashBeforePermanent - 1, `${notebookTrashBeforePermanent}→${notebookTrashAfterPermanent}`)
+  await clickByText('← 返回单词本')
   await sleep(350)
-  await clickByText('D2 验证笔记本', '.v1-notebook-card')
+  await clickByText('D2 验证单词本', '.v1-notebook-card')
   await sleep(400)
   record('D2：恢复后原关联仍有效', (await evaluate(`document.querySelectorAll('.v1-notebook-table tbody tr').length`)) === 1)
 
   // A word can belong to multiple notebooks; verify the shared entity + tags.
-  await clickSidebar('笔记本')
+  await clickSidebar('单词本')
   await sleep(300)
   await clickByText('商务写作', '.v1-notebook-card')
   await sleep(300)
@@ -459,23 +470,23 @@ async function main() {
   await openWord(String(notebookLinkedWord))
   await sleep(400)
   const wordNotebookTags = await evaluate(`[...document.querySelectorAll('.v1-notebook-tag')].map((node) => node.textContent.trim())`)
-  record('D2：同一词汇可属于多个笔记本', wordNotebookTags.length >= 2, JSON.stringify(wordNotebookTags))
+  record('D2：同一词汇可属于多个单词本', wordNotebookTags.length >= 2, JSON.stringify(wordNotebookTags))
   await click('button[aria-label="关闭词汇详情"]')
   await sleep(250)
-  await clickSidebar('笔记本')
+  await clickSidebar('单词本')
   await sleep(300)
-  await clickByText('D2 验证笔记本', '.v1-notebook-card')
+  await clickByText('D2 验证单词本', '.v1-notebook-card')
   await sleep(350)
 
   // Word delete from notebook -> word recycle -> restore conflict
-  const notebookWord = await evaluate(`document.querySelector('.v1-notebook-table tbody tr strong')?.textContent`)
+  const notebookWord = await evaluate(`document.querySelector('.v1-notebook-table tbody tr .v1-term')?.textContent`)
   await evaluate(`document.querySelector('.v1-notebook-table tbody tr')?.click()`)
   await sleep(400)
   await clickByText('删除词汇')
   await sleep(250)
   await clickConfirm('删除')
   await sleep(500)
-  record('D2：从笔记本删除词汇后关系消失', (await evaluate(`document.querySelectorAll('.v1-notebook-table tbody tr').length`)) === 0)
+  record('D2：从单词本删除词汇后关系消失', (await evaluate(`document.querySelectorAll('.v1-notebook-table tbody tr').length`)) === 0)
   await clickSidebar('个人词库')
   await sleep(400)
   await clickByText('词汇回收站')
@@ -534,13 +545,13 @@ async function main() {
   // Seven views accessibility smoke
   const routeChecks = []
   routeChecks.push(await evaluate(`location.pathname === '/v1/vocabulary'`))
-  await clickSidebar('笔记本')
+  await clickSidebar('单词本')
   await sleep(300)
   routeChecks.push(await evaluate(`location.pathname === '/v1/notebooks'`))
-  await clickByText('笔记本回收站')
+  await clickByText('单词本回收站')
   await sleep(300)
   routeChecks.push(await evaluate(`location.pathname === '/v1/notebooks/trash'`))
-  await clickByText('← 返回笔记本')
+  await clickByText('← 返回单词本')
   await sleep(300)
   routeChecks.push(await evaluate(`location.pathname === '/v1/notebooks'`))
   await clickSidebar('个人词库')

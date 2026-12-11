@@ -279,7 +279,7 @@ const addNew = await evalD(`
   }
 `)
 record(
-  'D4：新候选入库并写来源/笔记本，重复操作幂等',
+  'D4：新候选入库并写来源/单词本，重复操作幂等',
   addNew.status === 'included' &&
     addNew.wordTerm &&
     addNew.sourceDocument &&
@@ -751,7 +751,7 @@ const notebookSuccess = await evalD(`
   const doc = d.activeDocuments.find((item) => item.kind === 'txt')
   const notebook = b.library.activeNotebooks[0]
   const candidate = d.addManualCandidate(doc.id, 'notebooksuccessprobe', 0, 0, 20)
-  d.updateCandidate(candidate.id, { definition: '笔记本成功入库测试' })
+  d.updateCandidate(candidate.id, { definition: '单词本成功入库测试' })
   const result = d.addCandidateToLibrary(candidate.id, { notebookIds: [notebook.id] })
   const word = result.wordId ? b.library.getWord(result.wordId) : null
   return {
@@ -762,22 +762,22 @@ const notebookSuccess = await evalD(`
   }
 `)
 record(
-  'D4：新建词入库实际写入所选笔记本关系',
+  'D4：新建词入库实际写入所选单词本关系',
   notebookSuccess.result.status === 'included' && notebookSuccess.hasNotebook && notebookSuccess.notebooks.includes(notebookSuccess.notebookId),
   JSON.stringify(notebookSuccess),
 )
 
 const notebookFailure = await evalD(`
   const doc = d.activeDocuments.find((item) => item.kind === 'txt')
-  const notebook = b.library.createNotebook({ name: '失效笔记本', description: '', color: '#DBEAFE', icon: 'Collection' })
+  const notebook = b.library.createNotebook({ name: '失效单词本', description: '', color: '#DBEAFE', icon: 'Collection' })
   b.library.softDeleteNotebook(notebook.id)
   const candidate = d.addManualCandidate(doc.id, 'notebookfailureprobe', 0, 0, 21)
-  d.updateCandidate(candidate.id, { definition: '笔记本失败测试' })
+  d.updateCandidate(candidate.id, { definition: '单词本失败测试' })
   const result = d.addCandidateToLibrary(candidate.id, { notebookIds: [notebook.id] })
   return { result, status: d.getCandidate(candidate.id).status, linkError: d.getCandidate(candidate.id).linkError, word: Boolean(d.getCandidate(candidate.id).wordId) }
 `)
 record(
-  'D4：失效笔记本返回关联待处理，不忽略非成功结果',
+  'D4：失效单词本返回关联待处理，不忽略非成功结果',
   notebookFailure.result.status === 'failed' && notebookFailure.status === 'link-pending' && notebookFailure.linkError && notebookFailure.word === false,
   JSON.stringify(notebookFailure),
 )

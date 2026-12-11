@@ -274,7 +274,7 @@ await clickVisibleText('开始学习')
 await sleep(500)
 record('D3：无到期词汇显示原因而非伪造成功', await evaluate(`Boolean(document.querySelector('.v1-learning-error'))`))
 
-// 笔记本入口预选当前笔记本
+// 单词本入口预选当前单词本
 await navigate('/v1/notebooks/v1-nb-academic')
 await sleep(500)
 await clickVisibleText('开始学习')
@@ -284,7 +284,7 @@ const notebookPreselect = await evaluate(`({
   checked: [...document.querySelectorAll('.v1-learning-scope input[type="radio"]')].find((node) => node.checked)?.value ?? '',
   selected: document.querySelector('.v1-learning-scope select')?.value ?? '',
 })`)
-record('D3：笔记本入口预选当前笔记本', notebookPreselect.route.includes('notebookId=v1-nb-academic') && notebookPreselect.checked === 'notebook' && notebookPreselect.selected === 'v1-nb-academic', JSON.stringify(notebookPreselect))
+record('D3：单词本入口预选当前单词本', notebookPreselect.route.includes('notebookId=v1-nb-academic') && notebookPreselect.checked === 'notebook' && notebookPreselect.selected === 'v1-nb-academic', JSON.stringify(notebookPreselect))
 
 // 提前结束：活动会话结束后不可继续，记录保留为提前结束。
 await resetLearning()

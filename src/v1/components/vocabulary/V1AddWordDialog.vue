@@ -69,9 +69,9 @@
           </div>
         </label>
         <label class="v1-form-row">
-          <span>笔记本</span>
+          <span>单词本</span>
           <select v-model="form.notebookId">
-            <option value="">暂不加入笔记本</option>
+            <option value="">暂不加入单词本</option>
             <option v-for="notebook in store.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
           </select>
         </label>

@@ -2,26 +2,26 @@
 
 ## 项目
 
-Vocabulary Matrix V1.0，当前处于 M2-D6 账户/设置/数据/任务中心前端原型阶段。
+Vocabulary Matrix V1.0，当前处于 M2-UX A5.14 Daylight Glass 全量界面重构与集中验收阶段。
 
 - 仓库：`Amumu48168/vocabulary-matrix`
 - 稳定基线：`v0.9.0` / `main`
 - 当前开发分支：`v1.0-dev`
-- 当前任务入口：GitHub Issue `#6`
+- 当前任务入口：GitHub Issue `#7`（D6 Issue #6 保持开放待工程评审）
 - 公开介绍：`/v1/welcome`
 - 登录注册：`/v1/login`
 - 首页工作台：`/v1/home`
 - 词汇导入：`/v1/data/import`
 - 数据导出：`/v1/data/export`
 - 个人词库：`/v1/vocabulary`
-- 笔记本：`/v1/notebooks`
+- 单词本：`/v1/notebooks`
 - 学习中心：`/v1/learning`
 - 文档库：`/v1/documents`
 - 文档回收站：`/v1/documents/trash`
 - 阅读器：`/v1/documents/:documentId/reader`
 - V0.9 入口：`/home`
 
-D1–D4 已获有条件通过且完成遗留修复；D5 已获有条件通过；D6 实现账户/认证、六类设置、词汇导入导出、统一任务中心与 D5 遗留，等待 D6 评审及 M2 总体验收。
+D1–D5 已获有条件通过；D6 功能已交付且 Issue #6 保持开放；A5.14 UI/UX 已获产品认可，当前完成全量视觉/交互重构，等待集中体验与业务回归验收。
 
 ## 产品边界
 
@@ -30,6 +30,9 @@ D1–D4 已获有条件通过且完成遗留修复；D5 已获有条件通过；
 - D5 只做首页工作台、共享统计/最近记录与业务路由筛选。
 - D6 实现公开介绍、统一认证、个人账户安全、六类设置、词汇导入导出、统一任务中心与账户级模拟隔离；不进入 M3，不新增一级导航或独立任务页。
 - 不接真实后端、微信/短信/邮箱、认证服务、词典、音频、LLM/RAG/OCR 或真实 PDF 解析服务。
+- A5.14 视觉方向已获认可：白昼透明玻璃、品牌 #38BDF8、主 CTA 135° #7DD3FC → #38BDF8；不得擅自改回暗灰/紫粉或大范围蓝底。
+- 词库/单词本四业务列为词汇｜熟练度｜词性｜释义，固定 46px，无用户可见分页，50 条增量加载；详情/管理保留完整内容与操作。
+- V1 用户文案统一“单词本”；notebook 实体、ID、关系、存储、路由和导入导出兼容格式不破坏性迁移。
 - 认证、验证码、通知、任务、文件存储与账户权限均为合成前端原型，不是生产安全边界。
 - V0.9 原有路由、数据、页面和主题必须保持可用。
 
@@ -42,7 +45,7 @@ D1–D4 已获有条件通过且完成遗留修复；D5 已获有条件通过；
 - 账户设置：`vm-v1-settings-v1::<accountId>`；导入导出任务：`vm-v1-data-tasks-v1::<accountId>`。
 - 账户注册表：`vm-v1-account-registry-v1`；会话记录：`vm-v1-account-sessions-v1`；当前会话 ID：`vm-v1-current-session-v1`；活动账户：`vm-v1-active-account-v1`；种子标记：`vm-v1-account-seeded-v1:<accountId>`。
 - 密码只保存浏览器 SHA-256 模拟派生哈希；不保存明文密码或真实验证码。
-- 最近笔记本访问：词库笔记本对象可选 `lastVisitedAt`；首页不另存最近列表或统计。
+- 最近单词本访问：词库单词本对象可选 `lastVisitedAt`；首页不另存最近列表或统计。
 - 设备显示偏好：`localStorage['vm-v1-preferences-v1']`（主题/密度/侧栏，跨账户保留）。
 - 阅读器设备偏好：`localStorage['vm-v1-reader-device-v1']`、排版 `vm-v1-reader-typography-v1`（跨账户保留）。
 - 文档列表返回上下文：`sessionStorage['vm-v1-documents-view-v1']`（含候选筛选）。
@@ -61,6 +64,9 @@ D1–D4 已获有条件通过且完成遗留修复；D5 已获有条件通过；
 - 文档纯提取/日期/编码逻辑在 `src/v1/documents/`，页面不得重复状态机。
 - 任务由页面 tick 与确定性测试时钟推进；不伪造后台执行/ETA/日志。
 - 首页 `src/v1/home/selectors.ts` 只做纯派生；熟练度、掌握、P-09 计数、最近排序复用共享算法，不复制业务状态。
+- A5.14 设计令牌与全局覆盖集中在 `src/v1/styles/ux-a5.css`；页面标题/搜索/主操作由 `stores/chrome.ts` 与顶栏协作。
+- 词库列表释义必须聚合全部有效释义并单行省略；不得为视觉在行内重复创建词汇或伪造逐释义词性。
+- 词库加载用 50 条 token 化增量/触底加载，搜索筛选在全量有效词汇上执行；不得恢复假分页或只搜已加载。
 - 阅读器中文档高亮颜色只表达候选审核状态，不使用熟练度颜色；手选以 DOM Range 实际偏移为准，来源/候选/搜索定位到具体位置。
 - 文档来源不可变；D2 来源真实跳转模拟阅读器；删除/恢复只影响可用性快照。
 - 不伪造真实 PDF 解析、OCR、通用 NLP、词典、音频、服务端锁或容量预留。
@@ -96,10 +102,10 @@ D1–D4 已获有条件通过且完成遗留修复；D5 已获有条件通过；
 
 ## D5 关键规则
 
-- 首页固定顺序：今日目标与继续学习 → 四快捷入口 → 四统计 → 五级熟练度 → 最近笔记本 → 最近文档。
-- 四项统计：有效词库去重总数、已掌握数（独立状态）、有效笔记本数、有效文档待审核候选数；P-09 关联待处理单独标明并定位，排除删除文档。
+- 首页固定顺序：今日目标与继续学习 → 四快捷入口 → 四统计 → 五级熟练度 → 最近单词本 → 最近文档。
+- 四项统计：有效词库去重总数、已掌握数（独立状态）、有效单词本数、有效文档待审核候选数；P-09 关联待处理单独标明并定位，排除删除文档。
 - 首页最近文档入口一律从头打开，未交互不覆盖已保存进度；文档库普通入口恢复位置，来源跳转精确 occurrence/offset，回收站只读不写。
-- 最近笔记本按真实 `lastVisitedAt` 排序，改名/任务不更新访问；未访问项不伪造访问。
+- 最近单词本按真实 `lastVisitedAt` 排序，改名/任务不更新访问；未访问项不伪造访问。
 - 首页目标读共享当日有效反馈去重词数；停用只隐藏进度，不停止记录、不限制学习。
 - D4 遗留：撤销按操作序号与共享词依赖分组；未关联候选按实际词库显示收录；PDF 夹具必须显式内容身份；P-02 按最终处理阶段判断。
 
@@ -122,6 +128,7 @@ npm run d5:rules
 npm run d5:smoke
 npm run d6:rules
 npm run d6:smoke
+npm run ux:rules
 npm run d1:contrast
 node scripts/smoke-test.mjs
 ```
@@ -151,9 +158,24 @@ node scripts/smoke-test.mjs
 - D5 E2E：`scripts/d5-smoke.mjs`（34）
 - D6 规则：`scripts/d6-rules-test.mjs`（39）
 - D6 E2E：`scripts/d6-smoke.mjs`（26）
+- M2-UX 规则：`scripts/ux-rules-test.mjs`（23）
+- M2-UX 截图：`scripts/capture-m2-ux-screenshots.mjs`（39 参考状态 + 补充响应式/深色）
 - D4 报告：`docs/v1/D4-IMPLEMENTATION-REPORT.md`
 - D5 报告：`docs/v1/D5-IMPLEMENTATION-REPORT.md`
 - D6 报告：`docs/v1/D6-IMPLEMENTATION-REPORT.md`
+- UX 变更记录：`docs/v1/UX-CHANGE-RECORD.md`
+- M2-UX 报告：`docs/v1/M2-UX-IMPLEMENTATION-REPORT.md`
 - D4 截图：`docs/v1/screenshots/d4/`
 - D5 截图：`docs/v1/screenshots/d5/`
 - D6 截图：`docs/v1/screenshots/d6/`
+- M2-UX 截图：`docs/v1/screenshots/m2-ux/`（39 + 响应式/深色兼容补充）
+
+## M2-UX 关键规则
+
+- 设计基准只使用本地已核验 A5.14 HTML + 39 张截图；不把独立 HTML 替换正式 Vue 应用、不提交私有设计包。
+- 词库/单词本恰四业务列，固定 46px、单行省略、熟练度居中 N%；详情承载完整词性/释义/来源/子内容/单词本/添加时间。
+- 搜索/筛选/排序在全部有效词汇上计算；首批 50、触底/按钮追加 50，不显示分页；过滤清选、排序保留、选择数显式、失败保留已加载。
+- 逐释义词性/多词性模型超出当前冻结结构时记录待决策，不做破坏性迁移、不捏造词性。
+- 1440×900 至少 14 完整行、1280×800 至少 12；390px 无页面横向溢出；实际可见行数由 ux:rules 测量。
+- 深色仅保留兼容可用性，正式方向未定；玻璃对比度/焦点/减少动画必须可验证，不用视觉隐藏模拟失败或安全限制。
+- 旧测试若与原分页/六列/密度冲突，必须按 UX-CHANGE-RECORD 映射为等价或更强断言，不能删除业务规则。

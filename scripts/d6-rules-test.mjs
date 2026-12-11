@@ -83,7 +83,7 @@ await evaluate(`(() => {
   b.learning.resetAll()
   b.documents.resetSeed()
   b.documents.setAutoAdvance(false)
-  b.learning.setTestClock('2026-12-10T02:00:00.000Z')
+  b.learning.setTestClock(${JSON.stringify(new Date().toISOString())})
   b.documents.setTestClock('2026-12-10T02:00:00.000Z')
   b.taskCenter.resetDataTasks()
   b.taskCenter.setAutoAdvance(false)
@@ -137,7 +137,7 @@ record('D6：非 owner 不能结束会话，owner 结束实际返回 true', owne
 const goalDate = await evaluate(`(async () => {
   const b = window.__VM_V1_TEST__
   b.learning.resetAll()
-  b.learning.setTestClock('2026-12-10T02:00:00.000Z')
+  b.learning.setTestClock('2026-12-11T04:00:00.000Z')
   const word = b.library.activeWords.find((item) => b.library.activeDefinitions(item).length > 0)
   const notebook = b.library.createNotebook({ name: 'D6 目标', description: '', color: '#DBEAFE', icon: 'Collection' })
   b.library.addWordToNotebook(word.id, notebook.id)
@@ -178,7 +178,7 @@ const emptyA = await evaluate(`(() => {
   const b = window.__VM_V1_TEST__
   return { account: b.account.currentAccount?.id, words: b.library.activeWords.length, notebooks: b.library.activeNotebooks.length, docs: b.documents.documents.length, tasks: b.documents.tasks.length, dataTasks: b.taskCenter.dataTasks.length, seeded: localStorage.getItem('vm-v1-account-seeded-v1:${accountA.id}') }
 })()`)
-record('D6：全新账户真正空态（词/笔记本/文档/任务/历史）', emptyA.account === accountA.id && emptyA.words === 0 && emptyA.notebooks === 0 && emptyA.docs === 0 && emptyA.tasks === 0 && emptyA.dataTasks === 0 && emptyA.seeded === '0', JSON.stringify(emptyA))
+record('D6：全新账户真正空态（词/单词本/文档/任务/历史）', emptyA.account === accountA.id && emptyA.words === 0 && emptyA.notebooks === 0 && emptyA.docs === 0 && emptyA.tasks === 0 && emptyA.dataTasks === 0 && emptyA.seeded === '0', JSON.stringify(emptyA))
 
 const securityA = await evaluate(`(async () => {
   const b = window.__VM_V1_TEST__
@@ -494,7 +494,7 @@ const resetAndExport = await evaluate(`(async () => {
   tc.setTestClock('2026-12-10T02:00:00.000Z')
   await b.settings.setBilingualMode('bilingual')
   const word = b.library.addWord({ term: 'a2exportword', partOfSpeech: 'n.', definitions: ['学习导出词'] })
-  const notebook = b.library.createNotebook({ name: 'A2导出笔记本', description: '', color: '#DBEAFE', icon: 'Collection' })
+  const notebook = b.library.createNotebook({ name: 'A2导出单词本', description: '', color: '#DBEAFE', icon: 'Collection' })
   b.library.addWordToNotebook(word.wordId, notebook.id)
   const started = b.learning.startSession({ mode: 'free', notebookId: notebook.id, quantity: 1, seed: 611 })
   b.learning.reveal(started.session.id)

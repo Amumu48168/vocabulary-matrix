@@ -1,5 +1,5 @@
 <template>
-  <section class="v1-page v1-vocabulary">
+  <section class="v1-page v1-vocabulary v1-chrome-page">
     <header class="v1-page-head">
       <div>
         <h1>个人词库 <span class="v1-page-count">{{ sourceTotal }}</span></h1>
@@ -18,7 +18,7 @@
       <label class="v1-search">
         <el-icon><Search /></el-icon>
         <span class="v1-sr-only">搜索词汇</span>
-        <input v-model="query" type="search" placeholder="搜索词汇、释义或笔记本" autocomplete="off" />
+        <input v-model="query" type="search" placeholder="搜索词汇、释义或单词本" autocomplete="off" />
       </label>
       <label class="v1-select-control">
         <span class="v1-sr-only">词性筛选</span>
@@ -37,9 +37,9 @@
         </select>
       </label>
       <label class="v1-select-control">
-        <span class="v1-sr-only">笔记本筛选</span>
+        <span class="v1-sr-only">单词本筛选</span>
         <select v-model="notebookFilter">
-          <option value="all">全部笔记本</option>
+          <option value="all">全部单词本</option>
           <option v-for="notebook in store.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
         </select>
       </label>
@@ -47,6 +47,7 @@
         仅已掌握
       </button>
       <button type="button" class="v1-button v1-button--ghost v1-clear-filter" @click="clearFilters">重置</button>
+      <button type="button" class="v1-button v1-button--ghost" @click="openTrash">回收站</button>
       <label class="v1-select-control v1-sort-control">
         <span class="v1-sr-only">排序</span>
         <select v-model="sortDirection">
@@ -95,7 +96,7 @@
           清除筛选
         </button>
       </V1StatusState>
-      <div v-else class="v1-table-panel">
+      <div v-else ref="tablePanel" class="v1-table-panel">
         <V1VocabularyTable
           :rows="rows"
           :selected-ids="selectedIds"
@@ -104,16 +105,12 @@
           @toggle-page="togglePage"
         />
         <footer class="v1-table-foot">
-          <span>当前第 {{ page }} / {{ pageCount }} 页 · 匹配 {{ total }} 条 · 每页 50 条</span>
-          <el-pagination
-            v-if="total > PAGE_SIZE"
-            :current-page="page"
-            :page-size="PAGE_SIZE"
-            :total="total"
-            layout="prev, pager, next"
-            background
-            @current-change="changePage"
-          />
+          <span>已显示 {{ rows.length }} / {{ total }} 个词汇。</span>
+          <button v-if="hasMore" type="button" class="v1-button v1-button--secondary v1-load-more" @click="loadMore">
+            加载更多
+          </button>
+          <span v-else class="v1-load-end" role="status">已到末尾</span>
+          <button type="button" class="v1-text-button v1-back-top" @click="scrollToTop">回到顶部 ↑</button>
         </footer>
       </div>
     </div>
@@ -121,11 +118,11 @@
     <V1AddWordDialog v-model="addDialogOpen" @saved="handleWordSaved" />
     <V1WordDetailDrawer v-model="drawerOpen" :word-id="activeWordId" @changed="handleWordChanged" />
 
-    <el-dialog v-model="batchDialogOpen" title="批量加入笔记本" width="660px" :close-on-click-modal="false" class="v1-dialog">
+    <el-dialog v-model="batchDialogOpen" title="批量加入单词本" width="660px" :close-on-click-modal="false" class="v1-dialog">
       <template v-if="batchStage === 'configure'">
-        <p class="v1-dialog-hint">已选择 {{ batchConfiguredCount }} 项。开始后 ID 集合与目标笔记本会冻结。</p>
+        <p class="v1-dialog-hint">已选择 {{ batchConfiguredCount }} 项。开始后 ID 集合与目标单词本会冻结。</p>
         <label class="v1-form-row v1-batch-target">
-          <span>目标笔记本</span>
+          <span>目标单词本</span>
           <select v-model="batchTargetNotebook">
             <option v-for="notebook in store.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
           </select>
@@ -165,7 +162,7 @@
     <el-dialog v-model="batchDeleteDialogOpen" title="批量删除词汇" width="600px" :close-on-click-modal="false" class="v1-dialog">
       <template v-if="batchDeleteStage === 'confirm'">
         <p class="v1-dialog-hint">将把已选择的 {{ batchDeleteIds.length }} 条词汇移入词汇回收站。</p>
-        <p class="v1-dialog-hint">词汇与笔记本的历史关联会保留；回收站恢复后按原有有效关系重新计数。</p>
+        <p class="v1-dialog-hint">词汇与单词本的历史关联会保留；回收站恢复后按原有有效关系重新计数。</p>
       </template>
       <template v-else-if="batchDeleteResult">
         <div class="v1-batch-counts">
@@ -192,13 +189,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Plus, Search } from '@element-plus/icons-vue'
 import { V1_PROFICIENCY_META } from '@/v1/proficiency'
 import { V1_PART_OF_SPEECH_OPTIONS } from '@/v1/data/vocabulary.mock'
 import { useV1LibraryStore } from '@/v1/stores/library'
+import { useV1ChromeStore } from '@/v1/stores/chrome'
 import type {
   V1BatchItemResult,
   V1BatchItemStatus,
@@ -216,6 +214,7 @@ import V1WordDetailDrawer from '@/v1/components/vocabulary/V1WordDetailDrawer.vu
 
 const PAGE_SIZE = 50
 const store = useV1LibraryStore()
+const chrome = useV1ChromeStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -225,7 +224,11 @@ const proficiencyFilter = ref<'all' | string>('all')
 const notebookFilter = ref('all')
 const masteredOnly = ref(false)
 const sortDirection = ref<V1VocabularySortDirection>('newest')
-const page = ref(1)
+const visibleCount = ref(PAGE_SIZE)
+const loadingMore = ref(false)
+const hasMore = computed(() => rows.value.length < total.value)
+const tablePanel = ref<HTMLElement | null>(null)
+let tableWrap: HTMLElement | null = null
 const scenario = ref<V1DemoScenario>('normal')
 const rows = ref<V1VocabularyRow[]>([])
 const total = ref(0)
@@ -255,7 +258,6 @@ const batchDeleteIds = ref<string[]>([])
 const batchDeleteTerms = ref<Array<{ id: string; term: string }>>([])
 const batchDeleteResult = ref<V1BatchResult | null>(null)
 const posOptions = V1_PART_OF_SPEECH_OPTIONS
-const pageCount = computed(() => Math.max(1, Math.ceil(total.value / PAGE_SIZE)))
 let loadToken = 0
 
 function filterAndSort(): V1VocabularyRow[] {
@@ -296,24 +298,43 @@ async function loadPage(): Promise<void> {
   }
   const all = filterAndSort()
   total.value = all.length
-  const start = (page.value - 1) * PAGE_SIZE
-  rows.value = all.slice(start, start + PAGE_SIZE)
+  visibleCount.value = Math.max(PAGE_SIZE, Math.min(visibleCount.value, all.length || PAGE_SIZE))
+  rows.value = all.slice(0, visibleCount.value)
+  if (selectedMap.value.size) {
+    const alive = new Set(all.map((row) => row.id))
+    const next = new Map([...selectedMap.value].filter(([id]) => alive.has(id)))
+    selectedMap.value = next
+  }
   loading.value = false
+  loadingMore.value = false
 }
 
 function resetAndLoad(): void {
   selectedMap.value = new Map()
-  page.value = 1
+  visibleCount.value = PAGE_SIZE
   void loadPage()
 }
 
+async function loadMore(): Promise<void> {
+  if (loadingMore.value || !hasMore.value) return
+  loadingMore.value = true
+  visibleCount.value += PAGE_SIZE
+  await loadPage()
+}
+
 watch([query, partOfSpeech, proficiencyFilter, notebookFilter, masteredOnly], resetAndLoad)
-watch(sortDirection, () => void loadPage())
-watch(page, () => void loadPage())
+watch(sortDirection, () => {
+  void loadPage()
+})
 watch(() => store.version, () => void loadPage())
 
-function changePage(next: number): void {
-  page.value = next
+function scrollToTop(): void {
+  tableWrap?.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+function handleTableScroll(): void {
+  if (!tableWrap || loadingMore.value || !hasMore.value) return
+  if (tableWrap.scrollTop + tableWrap.clientHeight >= tableWrap.scrollHeight - 80) void loadMore()
 }
 
 function toggleRow(row: V1VocabularyRow, checked: boolean): void {
@@ -362,7 +383,7 @@ function setScenario(next: V1DemoScenario): void {
     notebookFilter.value = 'all'
     masteredOnly.value = false
   }
-  page.value = 1
+  visibleCount.value = PAGE_SIZE
   selectedMap.value = new Map()
   void loadPage()
 }
@@ -376,7 +397,7 @@ function showNoMatch(): void {
   scenario.value = 'normal'
   query.value = 'no-such-term-for-d2'
   selectedMap.value = new Map()
-  page.value = 1
+  visibleCount.value = PAGE_SIZE
   void loadPage()
 }
 
@@ -405,7 +426,7 @@ function openBatchDialog(): void {
 
 function describeTarget(notebookId: string): string {
   const notebook = store.getNotebook(notebookId)
-  return notebook?.name ?? '未知笔记本'
+  return notebook?.name ?? '未知单词本'
 }
 
 function evaluateBatchItem(id: string, target: string, targetInvalid: boolean): V1BatchItemResult {
@@ -415,7 +436,7 @@ function evaluateBatchItem(id: string, target: string, targetInvalid: boolean): 
     return { id, term, status: 'failure', reason: '词汇已失效，未写入' }
   }
   if (targetInvalid || !store.getNotebook(target) || store.getNotebook(target)?.deletedAt) {
-    return { id, term, status: 'failure', reason: '目标笔记本已失效，未写入' }
+    return { id, term, status: 'failure', reason: '目标单词本已失效，未写入' }
   }
   const outcome = store.addWordToNotebook(id, target)
   if (outcome.result === 'added') {
@@ -425,7 +446,7 @@ function evaluateBatchItem(id: string, target: string, targetInvalid: boolean): 
     return { id, term, status: 'failure', reason: '词汇已失效，未写入' }
   }
   if (outcome.result === 'invalid-target') {
-    return { id, term, status: 'failure', reason: '目标笔记本已失效，未写入' }
+    return { id, term, status: 'failure', reason: '目标单词本已失效，未写入' }
   }
   return { id, term, status: 'skipped', reason: '已存在关联，跳过重复写入' }
 }
@@ -505,7 +526,7 @@ function handleWordSaved(): void {
   proficiencyFilter.value = 'all'
   notebookFilter.value = 'all'
   masteredOnly.value = false
-  page.value = 1
+  visibleCount.value = PAGE_SIZE
   selectedMap.value = new Map()
   void loadPage()
 }
@@ -532,11 +553,38 @@ function applyRouteFilters(): void {
 }
 
 onMounted(async () => {
+  chrome.configure({
+    title: '个人词库',
+    subtitle: `${sourceTotal.value} 个词汇`,
+    searchVisible: true,
+    searchPlaceholder: '搜索词汇或释义',
+    primaryLabel: '添加词汇',
+    primaryVisible: true,
+    primaryHandler: () => { addDialogOpen.value = true },
+  })
+  chrome.setSearch(query.value)
   applyRouteFilters()
   await loadPage()
+  await nextTick()
+  tableWrap = tablePanel.value?.querySelector('.v1-table-wrap') ?? null
+  tableWrap?.addEventListener('scroll', handleTableScroll, { passive: true })
   openWordFromQuery()
 })
 
+onBeforeUnmount(() => {
+  tableWrap?.removeEventListener('scroll', handleTableScroll)
+})
+
+watch(sourceTotal, (value) => chrome.setSubtitle(`${value} 个词汇`))
+watch(
+  () => chrome.search,
+  (value) => {
+    if (value !== query.value) query.value = value
+  },
+)
+watch(query, (value) => {
+  if (chrome.search !== value) chrome.setSearch(value)
+})
 watch(
   () => route.query.wordId,
   () => openWordFromQuery(),

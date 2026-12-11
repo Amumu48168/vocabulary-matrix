@@ -2,7 +2,8 @@
   <el-drawer
     :model-value="modelValue"
     :with-header="false"
-    size="500px"
+    :modal="false"
+    size="380px"
     direction="rtl"
     class="v1-drawer v1-word-drawer v1-word-detail-drawer"
     @update:model-value="(value: boolean) => $emit('update:modelValue', value)"
@@ -22,16 +23,17 @@
 
       <div class="v1-detail-toolbar">
         <V1ProficiencyMark :level="word.proficiency" :score="word.score" />
+        <span class="v1-detail-date">添加于 {{ formatDate(word.addedAt) }}</span>
         <span class="v1-detail-toolbar-spacer"></span>
         <button type="button" class="v1-button v1-button--danger-ghost" @click="deleteWord">删除词汇</button>
       </div>
 
       <section class="v1-detail-section">
-        <div class="v1-detail-section-head"><h3>所属笔记本</h3></div>
+        <div class="v1-detail-section-head"><h3>所属单词本</h3></div>
         <div v-if="notebookRefs.length" class="v1-notebook-tags">
           <span v-for="notebook in notebookRefs" :key="notebook.id" class="v1-notebook-tag">{{ notebook.name }}</span>
         </div>
-        <p v-else class="v1-empty-detail">暂未加入笔记本；同一个词汇可以加入多个笔记本。</p>
+        <p v-else class="v1-empty-detail">暂未加入单词本；同一个词汇可以加入多个单词本。</p>
       </section>
 
       <section class="v1-detail-section" data-section="definitions">
@@ -283,6 +285,12 @@ const emit = defineEmits<{
 }>()
 
 const NOTE_CATEGORIES: V1NoteCategory[] = ['用法', '辨析', '记忆', '来源']
+
+function formatDate(value: string): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, '0')}/${String(date.getDate()).padStart(2, '0')}`
+}
 const store = useV1LibraryStore()
 const word = computed(() => (props.wordId ? store.getWord(props.wordId) : undefined))
 const activeDefinitions = computed(() => (word.value ? store.activeDefinitions(word.value) : []))
@@ -584,7 +592,7 @@ function sourceRoute(source: {
 async function deleteWord(): Promise<void> {
   if (!word.value) return
   try {
-    await ElMessageBox.confirm('词汇会进入回收站，关联笔记本不会删除词汇本身。确认删除？', '删除词汇', {
+    await ElMessageBox.confirm('词汇会进入回收站，关联单词本不会删除词汇本身。确认删除？', '删除词汇', {
       type: 'warning',
       confirmButtonText: '删除',
       cancelButtonText: '取消',

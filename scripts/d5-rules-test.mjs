@@ -80,7 +80,7 @@ const seeded = await evalH(`
   }
 `)
 record(
-  'D5：首页词库/笔记本指标来自共享 store',
+  'D5：首页词库/单词本指标来自共享 store',
   seeded.metrics.effectiveWords === seeded.activeWords && seeded.metrics.activeNotebooks === seeded.activeNotebooks,
   JSON.stringify({ metrics: seeded.metrics, activeWords: seeded.activeWords }),
 )
@@ -91,7 +91,7 @@ record(
   JSON.stringify(seeded.buckets),
 )
 record(
-  'D5：最近笔记本/文档只来自共享访问元数据',
+  'D5：最近单词本/文档只来自共享访问元数据',
   seeded.docs.length <= 3 && seeded.notebooks.length <= 3,
   JSON.stringify({ docs: seeded.docs, notebooks: seeded.notebooks }),
 )
@@ -146,7 +146,7 @@ const notebookOrder = await evalH(`
   return { firstId: first.id, lastId: notebooks[notebooks.length - 1].id, visitedAt, afterRenameSameTime: afterRename.lastVisitedAt === visitedAt, updatedChanged: afterRename.updatedAt !== visitedUpdatedAt }
 `)
 record(
-  'D5：最近笔记本按实际访问时间排序，改名不更新访问时间',
+  'D5：最近单词本按实际访问时间排序，改名不更新访问时间',
   notebookOrder.firstId === notebookOrder.lastId && notebookOrder.afterRenameSameTime,
   JSON.stringify(notebookOrder),
 )

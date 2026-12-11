@@ -62,10 +62,10 @@
           </label>
           <label class="v1-inline-check">
             <input v-model="scope" type="radio" value="notebook" />
-            指定笔记本
+            指定单词本
           </label>
           <select v-if="scope === 'notebook'" v-model="notebookId">
-            <option value="">请选择有效笔记本</option>
+            <option value="">请选择有效单词本</option>
             <option v-for="notebook in library.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
           </select>
         </div>
@@ -200,7 +200,7 @@ const availableForSelection = computed(() => learning.availableCount(mode.value,
 const canStart = computed(() => availableForSelection.value > 0 && !activeSession.value)
 const unavailableReason = computed(() => {
   if (activeSession.value || availableForSelection.value > 0) return ''
-  if (scope.value === 'notebook' && !notebookId.value) return '请选择一个有效笔记本'
+  if (scope.value === 'notebook' && !notebookId.value) return '请选择一个有效单词本'
   return learning.noEligibleReason(mode.value, scopeNotebook())
 })
 
@@ -256,13 +256,13 @@ function saveAutoPlay(): void {
 function start(): void {
   startError.value = ''
   if (scope.value === 'notebook' && !notebookId.value) {
-    startError.value = '请选择一个有效笔记本'
+    startError.value = '请选择一个有效单词本'
     return
   }
   if (scope.value === 'notebook') {
     const notebook = library.getNotebook(notebookId.value)
     if (!notebook || notebook.deletedAt) {
-      startError.value = '指定笔记本已失效或已删除'
+      startError.value = '指定单词本已失效或已删除'
       return
     }
   }

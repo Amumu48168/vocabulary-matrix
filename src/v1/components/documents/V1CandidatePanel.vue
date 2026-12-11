@@ -63,9 +63,9 @@
       </template>
     </div>
     <div v-if="selectedIds.length && !readonly" class="v1-candidate-notebooks">
-      <span>笔记本</span>
+      <span>单词本</span>
       <select v-model="selectedNotebookId">
-        <option value="">不加入笔记本</option>
+        <option value="">不加入单词本</option>
         <option v-for="notebook in library.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
       </select>
       <button type="button" class="v1-text-button" @click="createNotebook">新建</button>
@@ -316,7 +316,7 @@ function notebookOptions(): string[] {
 }
 
 async function createNotebook(): Promise<void> {
-  const answer = await ElMessageBox.prompt('新建笔记本后会加入当前候选选择。', '新建笔记本', {
+  const answer = await ElMessageBox.prompt('新建单词本后会加入当前候选选择。', '新建单词本', {
     confirmButtonText: '创建',
     cancelButtonText: '取消',
     inputPattern: /\S+/,

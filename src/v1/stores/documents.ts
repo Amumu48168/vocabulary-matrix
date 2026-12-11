@@ -1640,8 +1640,8 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     const notebookIds = [...new Set(options.notebookIds ?? [])]
     const invalidTargets = invalidNotebookIds(notebookIds)
     if (invalidTargets.length) {
-      markCandidateLinkPending(candidate, doc, '笔记本已失效，未写入来源', candidate.wordId)
-      return { status: 'failed', reason: '笔记本已失效，候选保留关联待处理' }
+      markCandidateLinkPending(candidate, doc, '单词本已失效，未写入来源', candidate.wordId)
+      return { status: 'failed', reason: '单词本已失效，候选保留关联待处理' }
     }
     const active = library.findActiveByTerm(candidate.lemma) ?? library.findActiveByTerm(candidate.term)
     const trashed = active ? undefined : library.findTrashedByTerm(candidate.lemma) ?? library.findTrashedByTerm(candidate.term)
@@ -1671,7 +1671,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
         if (existed) continue
         const linkResult = library.addWordToNotebook(active.id, notebookId)
         if (linkResult.result === 'added') addedNotebookLinks.push({ wordId: active.id, notebookId })
-        else if (linkResult.result !== 'duplicate') notebookFailure = '笔记本关系写入失败，可重试'
+        else if (linkResult.result !== 'duplicate') notebookFailure = '单词本关系写入失败，可重试'
       }
       candidate.status = notebookFailure ? 'link-pending' : 'linked'
       candidate.wordId = active.id
@@ -1725,13 +1725,13 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       if (library.activeNotebookRefs(library.getWord(created.wordId)!).some((notebook) => notebook.id === notebookIds[0])) {
         addedNotebookLinks.push({ wordId: created.wordId, notebookId: notebookIds[0] })
       } else {
-        notebookFailure = '首个笔记本关系写入失败，可重试'
+        notebookFailure = '首个单词本关系写入失败，可重试'
       }
     }
     for (const notebookId of notebookIds.slice(1)) {
       const linkResult = library.addWordToNotebook(created.wordId, notebookId)
       if (linkResult.result === 'added') addedNotebookLinks.push({ wordId: created.wordId, notebookId })
-      else if (linkResult.result !== 'duplicate') notebookFailure = '笔记本关系写入失败，可重试'
+      else if (linkResult.result !== 'duplicate') notebookFailure = '单词本关系写入失败，可重试'
     }
     const sourceResult = library.addSource(created.wordId, source)
     candidate.status = sourceResult.result === 'missing' || notebookFailure ? 'link-pending' : 'included'
@@ -1803,8 +1803,8 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
     }
     const notebookIds = [...new Set(options.notebookIds ?? [])]
     if (invalidNotebookIds(notebookIds).length) {
-      markCandidateLinkPending(candidate, doc, '笔记本已失效，未写入来源', word.id)
-      return { status: 'failed', reason: '笔记本已失效，候选保留关联待处理' }
+      markCandidateLinkPending(candidate, doc, '单词本已失效，未写入来源', word.id)
+      return { status: 'failed', reason: '单词本已失效，候选保留关联待处理' }
     }
     const source = sourceForCandidate(doc, candidate)
     const sourceResult = library.addSource(word.id, source)
@@ -1973,7 +1973,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       if (record.createdWordIds.includes(added.wordId)) continue
       const word = library.getWord(added.wordId)
       if (word?.notebookLinks.some((link) => link.notebookId === added.notebookId && !link.removedAt)) {
-        failures.push(`本次新增笔记本关系仍存在：${added.notebookId}`)
+        failures.push(`本次新增单词本关系仍存在：${added.notebookId}`)
       }
     }
     return failures

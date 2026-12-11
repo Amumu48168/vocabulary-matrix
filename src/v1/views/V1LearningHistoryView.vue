@@ -41,8 +41,8 @@
         <option value="completed">已完成</option>
         <option value="ended">提前结束</option>
       </select>
-      <select v-model="notebookFilter" aria-label="笔记本范围">
-        <option value="all">全部笔记本</option>
+      <select v-model="notebookFilter" aria-label="单词本范围">
+        <option value="all">全部单词本</option>
         <option v-for="notebook in notebookOptions" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
       </select>
       <button type="button" class="v1-button v1-button--ghost" @click="resetFilters">重置</button>
@@ -111,7 +111,7 @@
           <div v-for="result in sortedResults" :key="result.wordId" class="v1-history-word">
             <div>
               <strong>{{ result.termSnapshot }}</strong>
-              <span>{{ result.notebookNamesSnapshot.join('、') || '未关联笔记本快照' }}</span>
+              <span>{{ result.notebookNamesSnapshot.join('、') || '未关联单词本快照' }}</span>
             </div>
             <div class="v1-history-word-result">
               <span :class="result.result === 'know' ? 'success' : 'failure'">{{ result.result === 'know' ? '认识' : '不认识' }}</span>
@@ -124,11 +124,11 @@
           </div>
           <p v-if="!sortedResults.length" class="v1-empty-detail">本次会话没有有效反馈。</p>
         </div>
-        <p class="v1-mock-note">快照保留当时拼写/笔记本/结果；永久删除不继承新 ID，不提供编辑或清空历史入口。</p>
+        <p class="v1-mock-note">快照保留当时拼写/单词本/结果；永久删除不继承新 ID，不提供编辑或清空历史入口。</p>
       </aside>
     </div>
 
-    <p class="v1-history-footnote">范围筛选含已删除笔记本快照；返回列表会保留当前筛选和滚动位置。</p>
+    <p class="v1-history-footnote">范围筛选含已删除单词本快照；返回列表会保留当前筛选和滚动位置。</p>
   </section>
 </template>
 

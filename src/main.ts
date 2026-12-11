@@ -16,6 +16,7 @@ import { useV1DocumentStore } from './v1/stores/documents'
 import { useV1TaskCenterStore } from './v1/tasks/store'
 import './styles/index.css'
 import './v1/styles/index.css'
+import './v1/styles/ux-a5.css'
 
 initTheme()
 

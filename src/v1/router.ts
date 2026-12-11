@@ -47,19 +47,19 @@ export const v1Routes: RouteRecordRaw[] = [
       path: 'notebooks',
       name: 'v1-notebooks',
       component: () => import('@/v1/views/V1NotebookListView.vue'),
-      meta: { title: '笔记本' },
+      meta: { title: '单词本' },
     },
     {
       path: 'notebooks/trash',
       name: 'v1-notebooks-trash',
       component: () => import('@/v1/views/V1NotebookTrashView.vue'),
-      meta: { title: '笔记本回收站' },
+      meta: { title: '单词本回收站' },
     },
     {
       path: 'notebooks/:notebookId',
       name: 'v1-notebook-detail',
       component: () => import('@/v1/views/V1NotebookDetailView.vue'),
-      meta: { title: '笔记本详情' },
+      meta: { title: '单词本详情' },
     },
     {
       path: 'learning',
@@ -101,7 +101,7 @@ export const v1Routes: RouteRecordRaw[] = [
       path: 'documents/:documentId/reader',
       name: 'v1-document-reader',
       component: () => import('@/v1/views/V1DocumentReaderView.vue'),
-      meta: { title: '文档阅读器' },
+      meta: { title: '文档阅读' },
     },
     {
       path: 'settings',

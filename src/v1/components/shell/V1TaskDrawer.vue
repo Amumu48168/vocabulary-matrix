@@ -2,6 +2,7 @@
   <el-drawer
     :model-value="modelValue"
     :with-header="false"
+    :modal="false"
     size="460px"
     direction="rtl"
     class="v1-drawer v1-task-drawer"

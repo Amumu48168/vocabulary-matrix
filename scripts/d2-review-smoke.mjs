@@ -310,7 +310,7 @@ async function main() {
   const selected = await selectRows(3)
   await sleep(350)
   record('D2R：批量选择非 5 条', selected === 3, `selected=${selected}`)
-  await clickByText('批量加入笔记本', '.v1-selection-bar button')
+  await clickByText('批量加入单词本', '.v1-selection-bar button')
   await sleep(300)
   const configure = await evaluate(`({
     text: [...document.querySelectorAll('.el-dialog')].filter((node) => node.offsetParent !== null).map((node) => node.innerText).join('\\n'),
@@ -327,7 +327,7 @@ async function main() {
   await sleep(250)
   await selectRows(1)
   await sleep(250)
-  await clickByText('批量加入笔记本', '.v1-selection-bar button')
+  await clickByText('批量加入单词本', '.v1-selection-bar button')
   await sleep(250)
   await setSelect('.v1-batch-target select', 'v1-nb-business')
   await clickVisibleText('确认并开始')
@@ -340,7 +340,7 @@ async function main() {
   await sleep(250)
   await selectRows(2)
   await sleep(250)
-  await clickByText('批量加入笔记本', '.v1-selection-bar button')
+  await clickByText('批量加入单词本', '.v1-selection-bar button')
   await sleep(250)
   await evaluate(`document.querySelector('.v1-dialog .v1-inline-check input')?.click()`)
   await clickVisibleText('确认并开始')
@@ -403,21 +403,21 @@ async function main() {
     record('D2R：词汇回收站批量永久删除', permanentTrashCounts.includes(`${remainingWordTrash} 成功`), permanentTrashCounts)
   }
 
-  await clickByText('笔记本回收站', '.v1-page-actions button')
+  await clickByText('单词本回收站', '.v1-page-actions button')
   await sleep(300)
-  // 从个人词库进入笔记本回收站没有直接入口，改由侧栏。
-  await clickSidebar('笔记本')
+  // 从个人词库进入单词本回收站没有直接入口，改由侧栏。
+  await clickSidebar('单词本')
   await sleep(300)
-  await clickByText('笔记本回收站')
+  await clickByText('单词本回收站')
   await sleep(600)
   await click('details.v1-trash-debug summary')
   await sleep(150)
   await clickByText('模拟加载失败', 'button')
   await sleep(500)
-  record('D2R：笔记本回收站独立加载失败', await evaluate(`Boolean(document.querySelector('.v1-status--error'))`))
+  record('D2R：单词本回收站独立加载失败', await evaluate(`Boolean(document.querySelector('.v1-status--error'))`))
   await clickByText('重新加载', '.v1-status--error button')
   await sleep(500)
-  record('D2R：笔记本回收站独立重试恢复', await evaluate(`document.querySelectorAll('.v1-trash-row').length`) >= 1)
+  record('D2R：单词本回收站独立重试恢复', await evaluate(`document.querySelectorAll('.v1-trash-row').length`) >= 1)
   await evaluate(`[...document.querySelectorAll('.v1-trash-row .v1-inline-check input')].forEach((el) => el.click())`)
   await sleep(200)
   await clickByText('批量恢复', '.v1-trash-toolbar button')
@@ -425,7 +425,7 @@ async function main() {
   await clickConfirm('恢复')
   await sleep(500)
   const notebookTrashCounts = await evaluate(`document.querySelector('.v1-batch-counts')?.textContent.replace(/\\s+/g, ' ') || ''`)
-  record('D2R：笔记本回收站批量恢复逐项计数', notebookTrashCounts.includes('成功'), notebookTrashCounts)
+  record('D2R：单词本回收站批量恢复逐项计数', notebookTrashCounts.includes('成功'), notebookTrashCounts)
 
   record('D2R 控制台错误', consoleErrors.length === 0, consoleErrors.slice(0, 2).join(' | '))
   await writeFile(join(OUT_DIR, 'd2-review-result.json'), JSON.stringify(results, null, 2))

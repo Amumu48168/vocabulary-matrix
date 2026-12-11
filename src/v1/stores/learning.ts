@@ -367,7 +367,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
   function noEligibleReason(mode: V1LearningMode, notebookId: string | null): string {
     if (notebookId) {
       const notebook = library.getNotebook(notebookId)
-      if (!notebook || notebook.deletedAt) return '指定笔记本已失效或已删除'
+      if (!notebook || notebook.deletedAt) return '指定单词本已失效或已删除'
     }
     const base = eligibleWords('free', notebookId).length
     if (!base) return '范围内没有具备有效释义的词汇'

@@ -161,7 +161,7 @@ export const useV1TaskCenterStore = defineStore('v1-task-center', () => {
       const active = library.activeWords.find((word) => normalized(word.term) === normalized(term))
       if (validNotebook === undefined && targetNotebookId) {
         row.status = 'invalid'
-        row.reason = '目标笔记本已失效'
+        row.reason = '目标单词本已失效'
         return row
       }
       const key = `${normalized(term)}|${normalized(resolvedDefinition)}`
@@ -251,8 +251,8 @@ export const useV1TaskCenterStore = defineStore('v1-task-center', () => {
       const notebook = library.getNotebook(task.targetNotebookId)
       if (!notebook || notebook.deletedAt) {
         task.status = 'failed'
-        task.stage = '目标笔记本已失效'
-        task.reason = '目标笔记本已删除或失效，请重新选择后重试'
+        task.stage = '目标单词本已失效'
+        task.reason = '目标单词本已删除或失效，请重新选择后重试'
         task.endedAt = nowIso()
         task.unread = true
         persist()

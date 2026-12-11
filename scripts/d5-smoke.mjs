@@ -186,8 +186,8 @@ record(
   'D5：首页固定模块顺序与四个快捷入口',
   home.quick.length === 4 &&
     home.quick.join('|') === '添加词汇|开始学习|导入文档|候选审核' &&
-    home.modules.filter((name) => !name.includes('el-overlay')).slice(0, 5).join('|') ===
-      'v1-page-head v1-home-head|v1-home-today|v1-home-quick|v1-home-section|v1-home-section' &&
+    home.modules.filter((name) => !name.includes('el-overlay') && !name.includes('v1-page-head')).slice(0, 5).join('|') ===
+      'v1-home-greeting|v1-home-today|v1-home-quick|v1-home-section|v1-home-section' &&
     (await evaluate("Boolean(document.querySelector('.v1-home-stats')) && document.querySelectorAll('.v1-home-recent-column').length === 2")),
   JSON.stringify({ quick: home.quick, modules: home.modules }),
 )
@@ -207,7 +207,7 @@ record(
   JSON.stringify({ goal: home.goal, hasStart: home.hasStart }),
 )
 record(
-  'D5：最近笔记本与最近文档来自共享访问元数据',
+  'D5：最近单词本与最近文档来自共享访问元数据',
   home.recentNotebooks.length <= 3 &&
     home.recentDocuments.length <= 3 &&
     home.recentDocuments.length > 0 &&
@@ -268,10 +268,10 @@ record(
 )
 await navigate('/v1/home', 850)
 
-// 笔记本统计跳转。
-await clickText('有效笔记本', '.v1-home-stat')
+// 单词本统计跳转。
+await clickText('有效单词本', '.v1-home-stat')
 await sleep(600)
-record('D5：笔记本统计进入笔记本列表', (await evaluate(`location.pathname`)) === '/v1/notebooks')
+record('D5：单词本统计进入单词本列表', (await evaluate(`location.pathname`)) === '/v1/notebooks')
 await navigate('/v1/home', 850)
 
 // 待审核统计跳转。
@@ -452,7 +452,7 @@ record(
   JSON.stringify(normalReader),
 )
 
-// 最近笔记本实际访问并默认打开详情。
+// 最近单词本实际访问并默认打开详情。
 await navigate('/v1/home', 900)
 const notebookTarget = await evaluate(`(() => {
   const row = document.querySelector('.v1-home-recent-column:nth-child(1) .v1-home-list-item')
@@ -463,7 +463,7 @@ await evaluate(`document.querySelector('.v1-home-recent-column:nth-child(1) .v1-
 await sleep(700)
 const notebookDetail = await evaluate(`({ path: location.pathname, title: document.querySelector('.v1-notebook-title-row h1')?.textContent?.trim() ?? '' })`)
 record(
-  'D5：最近笔记本进入默认详情并记录实际访问',
+  'D5：最近单词本进入默认详情并记录实际访问',
   notebookTarget && notebookDetail.path.startsWith('/v1/notebooks/') && notebookDetail.title === notebookTarget.name,
   JSON.stringify({ notebookTarget, notebookDetail }),
 )

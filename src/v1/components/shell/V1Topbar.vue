@@ -4,19 +4,35 @@
       <button type="button" class="v1-icon-button v1-mobile-menu" aria-label="打开导航" @click="$emit('menu')">
         <el-icon><Menu /></el-icon>
       </button>
-      <div class="v1-breadcrumb" aria-label="当前位置">
-        <span>V1 原型</span>
-        <span class="v1-breadcrumb-sep">/</span>
-        <strong>{{ pageTitle }}</strong>
+      <button v-if="chrome.backVisible" type="button" class="v1-topbar-back" aria-label="返回" @click="goBack">‹</button>
+      <div class="v1-topbar-title">
+        <h1>{{ displayTitle }}</h1>
+        <span v-if="displaySubtitle">{{ displaySubtitle }}</span>
+        <button v-if="chrome.searchVisible" type="button" class="v1-topbar-clear-search" aria-label="清除搜索" @click="clearSearch">×</button>
       </div>
     </div>
 
+    <label v-if="chrome.searchVisible" class="v1-topbar-search">
+      <el-icon><Search /></el-icon>
+      <input
+        ref="searchInput"
+        :value="chrome.search"
+        type="search"
+        :placeholder="chrome.searchPlaceholder"
+        aria-label="全局搜索"
+        @input="onSearchInput"
+      />
+      <kbd class="v1-key">/</kbd>
+    </label>
+
     <div class="v1-topbar-right">
+      <button v-if="chrome.primaryVisible" type="button" class="v1-button v1-button--primary v1-topbar-primary" @click="runPrimary">
+        <span aria-hidden="true">＋</span>{{ chrome.primaryLabel }}
+      </button>
       <button type="button" class="v1-task-entry" aria-label="打开任务中心" @click="$emit('tasks')">
         <el-icon><Bell /></el-icon>
-        <span class="v1-task-entry-label">任务</span>
-        <span class="v1-task-badge" title="运行中任务">{{ summary.running }}</span>
-        <span class="v1-task-unread" title="未读任务">{{ summary.unread }}</span>
+        <span>任务 {{ summary.running }}</span>
+        <span v-if="summary.unread" class="v1-task-unread-dot" :title="`${summary.unread} 条未读`">{{ summary.unread }}</span>
       </button>
       <button
         type="button"
@@ -33,11 +49,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Bell, Menu } from '@element-plus/icons-vue'
+import { Bell, Menu, Search } from '@element-plus/icons-vue'
 import { useV1TaskCenterStore } from '@/v1/tasks/store'
 import { useV1AccountStore } from '@/v1/account/store'
+import { useV1ChromeStore } from '@/v1/stores/chrome'
 
 defineEmits<{ menu: []; tasks: [] }>()
 
@@ -45,11 +62,46 @@ const route = useRoute()
 const router = useRouter()
 const taskCenter = useV1TaskCenterStore()
 const account = useV1AccountStore()
-const pageTitle = computed(() => String(route.meta.title ?? '个人词库'))
+const chrome = useV1ChromeStore()
+const searchInput = ref<HTMLInputElement | null>(null)
 const summary = computed(() => taskCenter.summary)
-const avatarText = computed(() => (account.currentAccount?.nickname ?? 'V').slice(0, 1).toUpperCase())
+const displayTitle = computed(() => chrome.title || String(route.meta.title ?? '个人词库'))
+const displaySubtitle = computed(() => chrome.subtitle)
+const avatarText = computed(() => (account.currentAccount?.nickname ?? 'R').slice(0, 1).toUpperCase())
+
+function onSearchInput(event: Event): void {
+  chrome.setSearch((event.target as HTMLInputElement).value)
+}
+
+function runPrimary(): void {
+  chrome.primaryHandler?.()
+}
+
+function goBack(): void {
+  if (chrome.backHandler) chrome.backHandler()
+  else if (window.history.length > 1) router.back()
+  else void router.push('/v1/home')
+}
 
 function openAccount(): void {
   void router.push({ path: '/v1/settings', query: { category: 'account' } })
 }
+
+function clearSearch(): void {
+  chrome.clearSearch()
+}
+
+function onShortcut(event: KeyboardEvent): void {
+  if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+  const target = event.target as HTMLElement | null
+  if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return
+  if (!chrome.searchVisible) return
+  event.preventDefault()
+  searchInput.value?.focus()
+}
+
+onMounted(() => document.addEventListener('keydown', onShortcut))
+onBeforeUnmount(() => document.removeEventListener('keydown', onShortcut))
+
+void taskCenter
 </script>

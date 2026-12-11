@@ -29,12 +29,16 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useV1Preferences } from '@/v1/stores/preferences'
+import { useV1ChromeStore } from '@/v1/stores/chrome'
 import V1Sidebar from '@/v1/components/shell/V1Sidebar.vue'
 import V1Topbar from '@/v1/components/shell/V1Topbar.vue'
 import V1TaskDrawer from '@/v1/components/shell/V1TaskDrawer.vue'
 
 const prefs = useV1Preferences()
+const route = useRoute()
+const chrome = useV1ChromeStore()
 const mobileNavOpen = ref(false)
 const taskDrawerOpen = ref(false)
 
@@ -68,6 +72,13 @@ function cleanupV1DocumentState(): void {
 function openTasksFromEvent(): void {
   taskDrawerOpen.value = true
 }
+
+function resetChromeForRoute(): void {
+  chrome.configure({ title: String(route.meta.title ?? '个人词库'), searchVisible: false })
+  chrome.setSearch('')
+}
+
+watch(() => route.path, resetChromeForRoute, { immediate: true })
 
 onMounted(() => {
   window.addEventListener('vm-v1:open-tasks', openTasksFromEvent)

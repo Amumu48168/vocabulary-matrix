@@ -1,22 +1,22 @@
 <template>
   <section v-if="loading" class="v1-page v1-trash-page">
-    <V1StatusState type="loading" title="正在加载笔记本回收站" />
+    <V1StatusState type="loading" title="正在加载单词本回收站" />
   </section>
   <section v-else-if="error" class="v1-page v1-trash-page">
-    <V1StatusState type="error" title="笔记本回收站加载失败" :description="error" @retry="retryLoad" />
+    <V1StatusState type="error" title="单词本回收站加载失败" :description="error" @retry="retryLoad" />
   </section>
   <section v-else class="v1-page v1-trash-page">
     <header class="v1-page-head">
       <div>
-        <h1>笔记本回收站 <span class="v1-page-count">{{ store.trashedNotebooks.length }}</span></h1>
-        <p>删除笔记本不会删除个人词库词汇；恢复后重新校验有效关联。</p>
+        <h1>单词本回收站 <span class="v1-page-count">{{ store.trashedNotebooks.length }}</span></h1>
+        <p>删除单词本不会删除个人词库词汇；恢复后重新校验有效关联。</p>
       </div>
       <div class="v1-page-actions">
         <details class="v1-trash-debug">
           <summary>调试</summary>
           <button type="button" class="v1-button v1-button--ghost" @click="simulateLoadFailure">模拟加载失败</button>
         </details>
-        <button type="button" class="v1-button v1-button--ghost" @click="router.push('/v1/notebooks')">← 返回笔记本</button>
+        <button type="button" class="v1-button v1-button--ghost" @click="router.push('/v1/notebooks')">← 返回单词本</button>
       </div>
     </header>
 
@@ -55,7 +55,7 @@
         </div>
       </article>
     </div>
-    <V1StatusState v-else type="empty" title="笔记本回收站为空" description="删除的笔记本会出现在这里。" />
+    <V1StatusState v-else type="empty" title="单词本回收站为空" description="删除的单词本会出现在这里。" />
 
     <p class="v1-trash-note">恢复不会复活主动移除的关联；只有两端仍有效的关联才会重新计数。</p>
     <p v-if="batchResult" class="v1-trash-note">
@@ -131,14 +131,14 @@ function restore(id: string): void {
   const next = new Set(selectedIds.value)
   next.delete(id)
   selectedIds.value = next
-  ElMessage.success('笔记本已恢复（模拟）')
+  ElMessage.success('单词本已恢复（模拟）')
 }
 
 async function restoreSelected(): Promise<void> {
   const ids = [...selectedIds.value]
   if (!ids.length) return
   try {
-    await ElMessageBox.confirm(`确认恢复已选择的 ${ids.length} 个笔记本？`, '批量恢复', {
+    await ElMessageBox.confirm(`确认恢复已选择的 ${ids.length} 个单词本？`, '批量恢复', {
       type: 'warning',
       confirmButtonText: '恢复',
       cancelButtonText: '取消',
@@ -164,7 +164,7 @@ async function permanentDeleteSelected(): Promise<void> {
   const ids = [...selectedIds.value]
   if (!ids.length) return
   try {
-    await ElMessageBox.confirm(`确认永久删除已选择的 ${ids.length} 个笔记本？个人词库词汇会保留。`, '批量永久删除', {
+    await ElMessageBox.confirm(`确认永久删除已选择的 ${ids.length} 个单词本？个人词库词汇会保留。`, '批量永久删除', {
       type: 'error',
       confirmButtonText: '永久删除',
       cancelButtonText: '取消',
@@ -188,7 +188,7 @@ async function permanentDeleteSelected(): Promise<void> {
 
 async function permanentDelete(id: string): Promise<void> {
   try {
-    await ElMessageBox.confirm('永久删除笔记本会移除其关联记录，但不会删除个人词库词汇。确认继续？', '永久删除笔记本', {
+    await ElMessageBox.confirm('永久删除单词本会移除其关联记录，但不会删除个人词库词汇。确认继续？', '永久删除单词本', {
       type: 'error',
       confirmButtonText: '永久删除',
       cancelButtonText: '取消',
@@ -197,7 +197,7 @@ async function permanentDelete(id: string): Promise<void> {
     return
   }
   store.permanentDeleteNotebook(id)
-  ElMessage.success('笔记本已永久删除（模拟）')
+  ElMessage.success('单词本已永久删除（模拟）')
 }
 
 onMounted(() => {

@@ -3,7 +3,7 @@
     <header class="v1-page-head">
       <div>
         <h1>数据导出</h1>
-        <p>词库、笔记本、学习记录独立范围；按当前合成数据生成真实 CSV/JSON 文件。</p>
+        <p>词库、单词本、学习记录独立范围；按当前合成数据生成真实 CSV/JSON 文件。</p>
       </div>
       <div class="v1-page-actions">
         <button type="button" class="v1-button v1-button--ghost" @click="openTaskCenter">任务中心</button>
@@ -92,8 +92,8 @@ const activeTaskId = ref(typeof route.query.task === 'string' ? route.query.task
 const createError = ref('')
 
 const rangeOptions: Array<{ value: V1ExportRange; label: string; description: string }> = [
-  { value: 'words', label: '个人词库', description: '有效词、释义、笔记本、分数与来源' },
-  { value: 'notebooks', label: '笔记本', description: '有效笔记本与当前有效词列表' },
+  { value: 'words', label: '个人词库', description: '有效词、释义、单词本、分数与来源' },
+  { value: 'notebooks', label: '单词本', description: '有效单词本与当前有效词列表' },
   { value: 'learning', label: '学习记录', description: '会话、反馈事件与已删除词快照' },
 ]
 const exports = computed(() => tasks.dataTasks.filter((task) => task.kind === 'export'))

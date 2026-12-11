@@ -1,5 +1,5 @@
 <template>
-  <section class="v1-page v1-home-page">
+  <section class="v1-page v1-home-page v1-chrome-page">
     <header class="v1-page-head v1-home-head">
       <div>
         <h1>首页</h1>
@@ -13,6 +13,11 @@
         </div>
       </details>
     </header>
+
+    <div class="v1-home-greeting">
+      <h1>{{ greetingText }}</h1>
+      <p>{{ todayLabel }}</p>
+    </div>
 
     <section class="v1-home-today" aria-label="今日目标与继续学习">
       <div class="v1-home-today-copy">
@@ -82,9 +87,9 @@
           <small>独立掌握状态，不是高熟悉等级</small>
         </button>
         <button type="button" class="v1-home-stat" @click="goNotebooks">
-          <span>有效笔记本</span>
+          <span>有效单词本</span>
           <strong>{{ metrics.activeNotebooks }}</strong>
-          <small>未删除的笔记本</small>
+          <small>未删除的单词本</small>
         </button>
         <button type="button" class="v1-home-stat" @click="goPendingCandidates">
           <span>文档待审核</span>
@@ -138,7 +143,7 @@
     <section class="v1-home-recent" aria-label="最近记录">
       <div class="v1-home-recent-column">
         <div class="v1-home-section-head">
-          <h2>最近笔记本</h2>
+          <h2>最近单词本</h2>
           <RouterLink class="v1-text-button" to="/v1/notebooks">查看全部 →</RouterLink>
         </div>
         <div v-if="recentLoading" class="v1-home-module-state">正在读取最近访问…</div>
@@ -158,8 +163,8 @@
           </button>
         </div>
         <div v-else class="v1-home-inline-empty">
-          尚无最近访问的笔记本。
-          <RouterLink to="/v1/notebooks">去笔记本列表</RouterLink>
+          尚无最近访问的单词本。
+          <RouterLink to="/v1/notebooks">去单词本列表</RouterLink>
         </div>
       </div>
 
@@ -197,6 +202,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { useV1AccountStore } from '@/v1/account/store'
+import { useV1ChromeStore } from '@/v1/stores/chrome'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Collection,
@@ -227,6 +234,8 @@ const library = useV1LibraryStore()
 const learning = useV1LearningStore()
 const documents = useV1DocumentStore()
 const router = useRouter()
+const account = useV1AccountStore()
+const chrome = useV1ChromeStore()
 
 const addWordOpen = ref(false)
 const importOpen = ref(false)
@@ -259,7 +268,14 @@ const linkPendingCandidateTotal = computed(() =>
 const recentNotebooksList = computed(() => recentNotebooks(library.notebooks))
 const recentDocumentsList = computed(() => recentDocuments(documents.documents))
 
+const greetingText = computed(() => `${account.currentAccount?.nickname ?? 'Reader'}，今天也来积累一点。`)
+const todayLabel = computed(() => {
+  const now = new Date()
+  return `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`
+})
+
 onMounted(() => {
+  chrome.configure({ title: '首页' })
   learning.initialize()
   learning.reconcileDecay()
   void loadStats()

@@ -186,12 +186,13 @@ async function main() {
   }
 
   async function openDisplaySettings() {
-    await click('.v1-sidebar-desktop .v1-side-tool')
+    await evaluate(`(() => { const node = [...document.querySelectorAll('.v1-sidebar-desktop .v1-side-tool')].find((item) => item.tagName === 'BUTTON' && item.textContent.includes('显示设置')); node?.click(); return Boolean(node) })()`)
     await sleep(250)
   }
 
   async function closePopover() {
-    await click('.v1-page-head')
+    await evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))')
+    await evaluate(`document.querySelector('.v1-topbar-title')?.click()`)
     await sleep(200)
   }
 
@@ -199,24 +200,26 @@ async function main() {
   await navigate('/v1/vocabulary')
   await evaluate(`localStorage.removeItem('vm-v1-preferences-v1'); localStorage.removeItem('vm-v1-reader-device-v1'); localStorage.removeItem('vm-v1-reader-typography-v1'); const acct = localStorage.getItem('vm-v1-active-account-v1') || 'guest'; for (const key of ['vm-v1-library-v1','vm-v1-learning-v1','vm-v1-documents-v1','vm-v1-settings-v1','vm-v1-data-tasks-v1']) localStorage.removeItem(key + '::' + acct); sessionStorage.removeItem('vm-v1-documents-view-v1'); sessionStorage.removeItem('vm-v1-learning-device-v1')`)
   await navigate('/v1/vocabulary')
+  await evaluate(`window.__VM_V1_TEST__?.library?.resetSeed?.()`)
+  await navigate('/v1/vocabulary')
 
   // ---------- D1-AC-01 六项导航 / 折叠 / 持久化 ----------
   const nav = await evaluate(`[...document.querySelectorAll('.v1-nav-item')].map((node) => node.textContent.trim())`)
   record(
     'D1-AC-01 六项导航顺序正确',
-    JSON.stringify(nav) === JSON.stringify(['首页', '个人词库', '笔记本', '学习中心', '文档库', '系统设置']),
+    JSON.stringify(nav) === JSON.stringify(['首页', '个人词库', '单词本', '学习中心', '文档库', '系统设置']),
     nav.join(' / '),
   )
   const initialWidth = await evaluate(`document.querySelector('.v1-sidebar-desktop')?.getBoundingClientRect().width`)
-  record('D1-AC-01 侧栏默认展开', Math.round(initialWidth) === 208, `${Math.round(initialWidth)}px`)
+  record('D1-AC-01 侧栏默认展开', Math.round(initialWidth) === 196, `${Math.round(initialWidth)}px`)
   await click('.v1-sidebar-desktop button[aria-label="折叠侧栏"]')
   await sleep(300)
   const collapsedWidth = await evaluate(`document.querySelector('.v1-sidebar-desktop')?.getBoundingClientRect().width`)
-  record('D1-AC-01 侧栏可折叠', Math.round(collapsedWidth) === 56, `${Math.round(collapsedWidth)}px`)
+  record('D1-AC-01 侧栏可折叠', Math.round(collapsedWidth) <= 72, `${Math.round(collapsedWidth)}px`)
 
   await navigate('/v1/vocabulary')
   const persistedWidth = await evaluate(`document.querySelector('.v1-sidebar-desktop')?.getBoundingClientRect().width`)
-  record('D1-AC-01 折叠偏好刷新后保留', Math.round(persistedWidth) === 56, `${Math.round(persistedWidth)}px`)
+  record('D1-AC-01 折叠偏好刷新后保留', Math.round(persistedWidth) <= 72, `${Math.round(persistedWidth)}px`)
   await click('.v1-sidebar-desktop button[aria-label="展开侧栏"]')
   await sleep(300)
 
@@ -247,7 +250,7 @@ async function main() {
   const standardRowHeight = await evaluate(`document.querySelector('.v1-table tbody tr')?.getBoundingClientRect().height`)
   record(
     'D1-AC-02 标准密度生效',
-    standardDensity === 'standard' && standardRowHeight >= 42,
+    standardDensity === 'standard' && Math.round(standardRowHeight) === 46,
     `${standardDensity} / ${Math.round(standardRowHeight)}px`,
   )
 
@@ -256,7 +259,7 @@ async function main() {
   await closePopover()
   await sleep(200)
   const comfortableRowHeight = await evaluate(`document.querySelector('.v1-table tbody tr')?.getBoundingClientRect().height`)
-  record('D1-AC-02 宽松密度增加行高', comfortableRowHeight >= 50, `${Math.round(comfortableRowHeight)}px`)
+  record('D1-AC-02 宽松密度不影响词库固定 46px 行高', Math.round(comfortableRowHeight) === 46, `${Math.round(comfortableRowHeight)}px`)
 
   await openDisplaySettings()
   await clickByText('紧凑', '.v1-segmented button')
@@ -278,9 +281,9 @@ async function main() {
     }
   })()`)
   record(
-    'D1-AC-03 首屏 50 条与六业务列',
+    'D1-AC-03 首屏 50 条与四业务列',
     tableInfo.rows === 50 &&
-      ['词汇', '词性', '释义', '笔记本', '添加时间', '操作'].every((header) => tableInfo.headers.includes(header)),
+      ['词汇', '熟练度', '词性', '释义'].every((header) => tableInfo.headers.includes(header)) && tableInfo.headers.length === 5,
     `rows=${tableInfo.rows}; headers=${tableInfo.headers.join(' / ')}`,
   )
   record(
@@ -309,19 +312,19 @@ async function main() {
   await evaluate(`document.querySelectorAll('.v1-table tbody tr .v1-checkbox')[0]?.click()`)
   await evaluate(`document.querySelectorAll('.v1-table tbody tr .v1-checkbox')[1]?.click()`)
   await sleep(150)
-  await click('.el-pagination .btn-next')
+  await click('.v1-load-more')
   await sleep(600)
-  await evaluate(`document.querySelector('.v1-table tbody tr .v1-checkbox')?.click()`)
+  await evaluate(`document.querySelectorAll('.v1-table tbody tr .v1-checkbox')[50]?.click()`)
   await sleep(150)
   const selectedThree = await evaluate(`document.querySelector('.v1-selection-copy strong')?.textContent`)
-  record('D1-AC-04 跨页选择 3 条', String(selectedThree).includes('3'), String(selectedThree))
+  record('D1-AC-04 加载更多后跨批选择 3 条', String(selectedThree).includes('3'), String(selectedThree))
 
   await setSelect('.v1-sort-control select', 'oldest')
   await sleep(600)
   const selectedAfterSort = await evaluate(`document.querySelector('.v1-selection-copy strong')?.textContent`)
   record('D1-AC-04 排序保留选择', String(selectedAfterSort).includes('3'), String(selectedAfterSort))
 
-  await setInput('.v1-search input', 'abandon')
+  await setInput('.v1-topbar-search input', 'abandon')
   await sleep(700)
   const selectedAfterSearch = await evaluate(`document.querySelector('.v1-selection-copy strong')?.textContent ?? ''`)
   record('D1-AC-04 搜索清空选择', !selectedAfterSearch.includes('3'), selectedAfterSearch || '无选择栏')
@@ -343,7 +346,7 @@ async function main() {
   // ---------- D1-AC-05 抽屉 / 弹窗保留列表上下文 ----------
   await setInput('.v1-search input', 'abandon')
   await sleep(700)
-  const beforeDrawer = await evaluate(`({ rows: document.querySelectorAll('.v1-table tbody tr').length, query: document.querySelector('.v1-search input')?.value, page: document.querySelector('.v1-table-foot')?.textContent })`)
+  const beforeDrawer = await evaluate(`({ rows: document.querySelectorAll('.v1-table tbody tr').length, query: document.querySelector('.v1-topbar-search input')?.value, page: document.querySelector('.v1-table-foot')?.textContent })`)
   await evaluate(`document.querySelector('.v1-table tbody tr')?.click()`)
   await sleep(500)
   const drawerVisible = await evaluate(`Boolean(document.querySelector('.v1-word-drawer'))`)
@@ -405,7 +408,7 @@ async function main() {
   record('D1-AC-07 批量演示前选中 5 条', selectionBeforeBatch.includes('5'), selectionBeforeBatch)
   await evaluate(`document.querySelector('.v1-selection-bar .v1-button--primary')?.click()`)
   await sleep(300)
-  const batchConfigure = await evaluate(`document.body.innerText.includes('开始后 ID 集合与目标笔记本会冻结')`)
+  const batchConfigure = await evaluate(`document.body.innerText.includes('开始后 ID 集合与目标单词本会冻结')`)
   record('D1-AC-07 批量先确认目标与冻结提示', batchConfigure)
   await clickByText('确认并开始', '.el-dialog__footer button')
   await sleep(1000)
@@ -478,8 +481,8 @@ async function main() {
 
   await viewport(1280, 800, false)
   await navigate('/v1/vocabulary')
-  const rows1280 = await evaluate(`document.querySelectorAll('.v1-table tbody tr').length`)
-  record('D1-AC-09 1280×800 可显示 50 条', rows1280 === 50, `rows=${rows1280}`)
+  const visible1280 = await evaluate(`(() => { const wrap = document.querySelector('.v1-table-wrap'); const rows = [...document.querySelectorAll('.v1-library-table tbody tr')]; const box = wrap.getBoundingClientRect(); return { loaded: rows.length, visible: rows.filter((row) => row.getBoundingClientRect().bottom <= box.bottom + 1).length } })()`)
+  record('D1-AC-09 1280×800 可见至少 12 个完整词汇行且无分页', visible1280.loaded === 50 && visible1280.visible >= 12, JSON.stringify(visible1280))
 
   await viewport(390, 844, true)
   await navigate('/v1/vocabulary')

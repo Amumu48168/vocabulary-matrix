@@ -235,7 +235,7 @@ async function main() {
   await navigate('/v1/vocabulary')
   await selectRows(3)
   await sleep(300)
-  await clickByText('批量加入笔记本', '.v1-selection-bar button')
+  await clickByText('批量加入单词本', '.v1-selection-bar button')
   await sleep(300)
   await shot('d2-batch-configure.png')
   await clickVisibleText('确认并开始')
