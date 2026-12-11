@@ -49,10 +49,84 @@ async function viewport(width, height) {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 700 })
   await sleep(250)
 }
+
+/* Approved A5.14 geometry checks; independent of functional assertion counts.
+ * Expected values come from the original HTML and the product owner's R1
+ * measurement report. Dynamic data and font rasterization are not pixel gates.
+ * Keep taking screenshots even after failures so the result is diagnosable. */
+const geometryEvidence = []
+const geometryFailures = []
+const inspectGeometry = function inspectA514Geometry(name) {
+  const rect = (el) => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+    return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom,display:s.display,visibility:s.visibility,background:s.backgroundColor,blur:s.backdropFilter,font:s.fontSize,weight:s.fontWeight,padding:s.padding,whiteSpace:s.whiteSpace,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth};
+  };
+  const one = (s) => rect(document.querySelector(s));
+  const many = (s) => [...document.querySelectorAll(s)].map(rect);
+  const result={name,path:location.pathname,query:location.search,viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,theme:document.documentElement.getAttribute('data-v1-theme'),pageOverflow:document.documentElement.scrollWidth-innerWidth,bodyBackground:getComputedStyle(document.body).backgroundImage,regions:{}};
+  for (const [key, selector] of Object.entries({sidebar:'.v1-sidebar-desktop',topbar:'.v1-topbar',main:'.v1-content',auth:'.v1-auth-card',settingsNav:'.v1-settings-nav',settingsContent:'.v1-settings-section',readerLeft:'.v1-reader-left',readerMain:'.v1-reader-main',readerTabs:'.v1-reader-left-tabs',table:'.v1-library-table',scrollArea:'.v1-table-wrap',footer:'.v1-vocabulary .v1-table-foot',loadMore:'.v1-vocabulary .v1-table-foot .v1-load-more',detail:'.v1-a514-inline-detail',learning:'.v1-learning-layout',task:'.v1-task-drawer'})) result.regions[key]=one(selector);
+  result.columns=many('.v1-library-table thead th');
+  result.cards=many('.v1-notebook-card');
+  result.categories=many('.v1-settings-nav button');
+  result.tabs=[...document.querySelectorAll('.v1-reader-left-tabs button')].map(el=>{
+    const range=document.createRange();range.selectNodeContents(el);
+    const textRects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+    const box=rect(el);
+    return {...box,text:el.textContent.trim(),textLines:new Set(textRects.map(r=>Math.round(r.y))).size,textFits:textRects.every(r=>r.left>=box.x-1&&r.right<=box.right+1)};
+  });
+  const rows=many('.v1-library-table tbody tr');
+  result.rowHeights=[...new Set(rows.map(r=>Math.round(r.h*10)/10))];
+  const area=result.regions.scrollArea;
+  result.visibleRows=area?rows.filter(r=>r.y>=area.y+(result.columns[0]?.h??0)-1&&r.bottom<=area.bottom+1).length:0;
+  return result;
+}
+function verifyGeometry(m) {
+  const r = m.regions
+  const [w,h] = m.viewport
+  const near = (actual,expected,tolerance=2) => Number.isFinite(actual) && Math.abs(actual-expected)<=tolerance
+  const visible = box => !!box && box.w>0 && box.h>0 && box.x>=-1 && box.y>=-1 && box.right<=w+1 && box.bottom<=h+1 && box.visibility!=='hidden'
+  const check = (label,pass,detail) => {
+    const entry = {state:m.name,label,pass:!!pass,detail}
+    if (!entry.pass) geometryFailures.push(entry)
+    console.log((entry.pass?'PASS':'FAIL')+' A514 geometry '+m.name+' '+label+' '+JSON.stringify(detail))
+  }
+  if (['01-home.png','02-library.png','40-library-1440.png'].includes(m.name) && w===1440) {
+    check('sidebar 186px',near(r.sidebar?.w,186),r.sidebar)
+    check('topbar 56px',near(r.topbar?.h,56),r.topbar)
+    check('daylight scene active',m.theme==='light' && m.bodyBackground.includes('radial-gradient'),m.bodyBackground)
+  }
+  if (['02-library.png','40-library-1440.png','42-library-1280-visible.png','28-mobile-library.png','46-library-390.png'].includes(m.name)) {
+    check('one fixed 46px row',m.rowHeights.length===1&&near(m.rowHeights[0],46,0.5),m.rowHeights)
+    check('five cells including selection',m.columns.length===5,m.columns.length)
+    check('no page horizontal overflow',m.pageOverflow<=1,m.pageOverflow)
+    if (w>=1280) check('visible vocabulary rows',m.visibleRows>=(w>=1440?14:12),m.visibleRows)
+    if (w===390) check('load-more immediately visible',visible(r.loadMore),r.loadMore)
+  }
+  if (m.name==='03-word-detail.png' && w===1440) check('inline detail 326px',near(r.detail?.w,326,3),r.detail)
+  if (m.name==='04-wordbooks.png' && w===1440) check('notebook cards 142px',m.cards.length>0&&m.cards.every(c=>near(c.h,142,2)),m.cards.map(c=>c.h))
+  if (m.name==='15-reader.png') {
+    check('reader tabs on one horizontal line',m.tabs.length===3&&m.tabs.every(t=>t.textLines===1&&t.textFits&&near(t.y,m.tabs[0]?.y,1)),m.tabs)
+  }
+  if (/^16-setting-[1-6]\.png$/.test(m.name) && w===1440) check('settings content near 915px',near(r.settingsContent?.w,915,8),r.settingsContent)
+  if (m.name==='26-login.png') {
+    check('login width 460px',near(r.auth?.w,460,2),r.auth)
+    check('login horizontally centered',near(r.auth?.x+(r.auth?.w??0)/2,w/2,2),r.auth)
+  }
+  if (m.name==='29-mobile-settings.png') {
+    check('six categories horizontally accessible',m.categories.length===6&&m.categories.every(c=>c.w>0&&c.x>=-1&&c.right<=w+1),m.categories)
+    check('settings no horizontal overflow',m.pageOverflow<=1,m.pageOverflow)
+  }
+}
+
 async function shot(name) {
   const response = await send('Page.captureScreenshot', { format: 'png' })
   await writeFile(`${OUT_DIR}/${name}`, Buffer.from(response.data, 'base64'))
   console.log(`captured ${name}`)
+  const measurement = await evaluate('('+inspectGeometry.toString()+')('+JSON.stringify(name)+')')
+  geometryEvidence.push(measurement)
+  verifyGeometry(measurement)
+  await writeFile(OUT_DIR+'/geometry-evidence.json',JSON.stringify({measurements:geometryEvidence,failures:geometryFailures},null,2))
 }
 async function clickText(text, selector = 'button') {
   return evaluate(`(() => {
@@ -348,5 +422,6 @@ await shot('45-home-390.png')
 await navigate('/v1/vocabulary', 900)
 await shot('46-library-390.png')
 
-console.log('A5.14 M2-UX screenshots complete')
+console.log('A5.14 M2-UX screenshots complete; geometry failures: '+geometryFailures.length)
 ws.close()
+if (geometryFailures.length) process.exitCode = 1
