@@ -5,7 +5,7 @@
         <h1>首页</h1>
         <p>今日目标、共享统计与最近学习记录；所有数字都来自当前词库、学习与文档状态。</p>
       </div>
-      <details class="v1-home-debug">
+      <details v-if="isDev" class="v1-home-debug">
         <summary>调试</summary>
         <div>
           <button type="button" @click="simulateStatsFailure">模拟统计局部失败</button>
@@ -230,6 +230,8 @@ import type { V1Document } from '@/v1/documents/types'
 import type { V1Notebook } from '@/v1/types'
 import V1AddWordDialog from '@/v1/components/vocabulary/V1AddWordDialog.vue'
 import V1DocumentImportDialog from '@/v1/components/documents/V1DocumentImportDialog.vue'
+
+const isDev = import.meta.env.DEV
 
 const library = useV1LibraryStore()
 const learning = useV1LearningStore()

@@ -16,7 +16,7 @@
         <input v-model="query" placeholder="搜索名称或原文件名" aria-label="搜索回收站" />
         <button v-if="query" type="button" class="v1-text-button" @click="query = ''">清除</button>
       </div>
-      <details class="v1-doc-debug">
+      <details v-if="isDev" class="v1-doc-debug">
         <summary>调试</summary>
         <button type="button" @click="simulateFailure">模拟加载失败</button>
       </details>
@@ -78,6 +78,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useV1DocumentStore } from '@/v1/stores/documents'
 import { documentKindLabel, formatBytes, formatDateTime } from '@/v1/documents/format'
 import type { V1Document, V1DocumentOperationResult } from '@/v1/documents/types'
+
+const isDev = import.meta.env.DEV
 
 const store = useV1DocumentStore()
 const query = ref('')

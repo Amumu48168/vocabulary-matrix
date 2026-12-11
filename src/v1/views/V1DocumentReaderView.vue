@@ -184,7 +184,7 @@
           <button v-if="noteSaveError" type="button" class="v1-text-button" @click="saveNoteNow">重试保存</button>
           <button type="button" class="v1-text-button" @click="noteSaveError = false">清空错误提示</button>
         </div>
-        <details v-if="!readonly" class="v1-doc-debug">
+        <details v-if="isDev && !readonly" class="v1-doc-debug">
           <summary>调试</summary>
           <label><input v-model="noteSimulateFailure" type="checkbox" /> 下次笔记保存失败</label>
         </details>
@@ -227,6 +227,8 @@ interface PendingTextSelection {
   endOffset: number
   text: string
 }
+
+const isDev = import.meta.env.DEV
 
 const route = useRoute()
 const router = useRouter()

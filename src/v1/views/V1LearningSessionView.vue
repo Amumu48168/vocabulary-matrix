@@ -135,7 +135,7 @@
         <input v-model="autoPlay" type="checkbox" :disabled="!isOwner || Boolean(lostSubmission)" @change="saveAutoPlay" />
         自动播放（会话快照 · 模拟）
       </label>
-      <details class="v1-session-debug">
+      <details v-if="isDev" class="v1-session-debug">
         <summary>调试</summary>
         <label class="v1-inline-check">
           <input v-model="simulateFailure" type="checkbox" :disabled="!isOwner" />
@@ -160,6 +160,8 @@ import { useV1LibraryStore } from '@/v1/stores/library'
 import { useV1LearningStore } from '@/v1/stores/learning'
 import type { V1FeedbackResult, V1LearningSession, V1QueueItemSnapshot, V1SessionWordResult } from '@/v1/learning/types'
 import V1StatusState from '@/v1/components/common/V1StatusState.vue'
+
+const isDev = import.meta.env.DEV
 
 const route = useRoute()
 const router = useRouter()

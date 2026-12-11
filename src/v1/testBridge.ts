@@ -55,7 +55,7 @@ export function installV1TestBridge(pinia: Pinia): void {
     learning: useV1LearningStore(pinia),
     documents: useV1DocumentStore(pinia),
     account: useV1AccountStore(pinia),
-    useFixtureAccount: () => useV1AccountStore(pinia).useFixtureForTests(),
+    useFixtureAccount: () => useV1AccountStore(pinia).useFixtureForTests!(),
     loadStressVocabularyForTests: (count: number) => {
       const lib = useV1LibraryStore(pinia)
       lib.setPersistencePausedForTests(true)

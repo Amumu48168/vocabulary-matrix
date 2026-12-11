@@ -26,7 +26,7 @@ const pinia = createPinia()
 
 // 仅开发环境：D1–D5 既有回归通过显式合成测试账户获得会话。
 // 生产构建没有测试桥，业务路由仍要求真实登录态。
-ensureDevFixtureSession()
+if (import.meta.env.DEV) ensureDevFixtureSession()
 
 app.use(pinia)
 const accountStore = useV1AccountStore(pinia)
@@ -78,7 +78,7 @@ window.addEventListener('storage', (event) => {
     window.location.assign('/v1/login?reason=switched')
   }
 })
-installV1TestBridge(pinia)
+if (import.meta.env.DEV) installV1TestBridge(pinia)
 app.use(router)
 app.use(ElementPlus, { locale: zhCn })
 

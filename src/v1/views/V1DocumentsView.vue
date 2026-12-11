@@ -85,7 +85,7 @@
             </select>
           </label>
           <button type="button" class="v1-text-button" @click="resetFilters">重置</button>
-          <details class="v1-doc-debug">
+          <details v-if="isDev" class="v1-doc-debug">
             <summary>调试</summary>
             <button type="button" @click="simulateLoadFailure">模拟加载失败</button>
           </details>
@@ -222,6 +222,8 @@ import { useV1DocumentStore } from '@/v1/stores/documents'
 import { formatBytes, formatShortDate, documentKindLabel, parseLabel, extractLabel, reviewLabel } from '@/v1/documents/format'
 import type { V1Document, V1DocumentFilters, V1DocumentOperationResult } from '@/v1/documents/types'
 import V1DocumentImportDialog from '@/v1/components/documents/V1DocumentImportDialog.vue'
+
+const isDev = import.meta.env.DEV
 
 const store = useV1DocumentStore()
 const route = useRoute()

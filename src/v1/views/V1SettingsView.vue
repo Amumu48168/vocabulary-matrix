@@ -154,7 +154,7 @@
             <fieldset><legend>查询历史</legend><span>无独立查询历史；手动重查保留旧内容与来源</span></fieldset>
           </div>
           <button type="button" class="v1-button v1-button--secondary" @click="resetCategoryConfirm('vocabulary')">恢复词典默认</button>
-          <div class="v1-settings-debug">
+          <div v-if="isDev" class="v1-settings-debug">
             <button type="button" class="v1-text-button" @click="settings.simulateNextSaveFailure">模拟保存失败</button>
           </div>
         </section>
@@ -192,7 +192,7 @@
             <button type="button" class="v1-text-button" @click="saveLearning">重试</button>
           </div>
           <button type="button" class="v1-button v1-button--secondary" @click="resetCategoryConfirm('learning')">恢复学习默认</button>
-          <div class="v1-settings-debug">
+          <div v-if="isDev" class="v1-settings-debug">
             <button type="button" class="v1-text-button" @click="simulateLearningFailure = true">模拟学习设置保存失败</button>
           </div>
         </section>
@@ -245,7 +245,7 @@
               <span>{{ categoryItem.count }} 个 · {{ formatBytes(categoryItem.bytes) }}</span>
             </div>
           </div>
-          <p class="v1-form-hint">PDF/TXT/粘贴/回收站互斥分类；回收站占用已计入，永久删除释放。初始 1GB 仅系统/原型调试，用户不能任意调大配额。</p>
+          <p class="v1-form-hint">PDF/TXT/粘贴/回收站互斥分类；回收站占用已计入，永久删除释放。初始 1GB 由系统配置，用户不能任意调大配额。</p>
           <div class="v1-data-actions">
             <RouterLink to="/v1/documents" class="v1-button v1-button--secondary">文档库</RouterLink>
             <RouterLink to="/v1/documents/trash" class="v1-button v1-button--ghost">文档回收站</RouterLink>
@@ -336,6 +336,8 @@ import { useV1DocumentStore } from '@/v1/stores/documents'
 import { useV1TaskCenterStore } from '@/v1/tasks/store'
 import type { V1ExtractionConfig } from '@/v1/documents/types'
 import type { V1AuthChannelType } from '@/v1/account/types'
+
+const isDev = import.meta.env.DEV
 
 const account = useV1AccountStore()
 const preferences = useV1Preferences()

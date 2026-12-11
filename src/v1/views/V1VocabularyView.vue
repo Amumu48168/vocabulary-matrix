@@ -56,7 +56,7 @@
       <button type="button" class="v1-button v1-button--ghost v1-clear-filter" @click="clearFilters">重置</button>
       <button type="button" class="v1-button v1-button--ghost v1-a514-clear" @click="openTrash">回收站</button>
       <span class="v1-a514-match-count" aria-live="polite">{{ total }} 个匹配词汇</span>
-      <details class="v1-demo-panel">
+      <details v-if="isDev" class="v1-demo-panel">
         <summary>调试控制</summary>
         <div class="v1-demo-popover">
           <p>仅原型：以下切换不会连接后端，也不代表真实业务成功。</p>
@@ -89,7 +89,7 @@
         :title="sourceTotal === 0 ? '个人词库还是空的' : '没有匹配的词汇'"
         :description="
           sourceTotal === 0
-            ? '添加第一条词汇，或用调试控制查看加载、空态与错误。'
+            ? (isDev ? '添加第一条词汇，或用调试控制查看加载、空态与错误。' : '添加第一条词汇，开始积累。')
             : '尝试调整搜索或筛选条件；清除筛选后可恢复完整列表。'
         "
       >
@@ -130,7 +130,7 @@
             <option v-for="notebook in store.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
           </select>
         </label>
-        <label class="v1-inline-check">
+        <label v-if="isDev" class="v1-inline-check">
           <input v-model="batchSimulateInvalidTarget" type="checkbox" />
           模拟目标失效（仅测试：不写入任何关系）
         </label>
@@ -214,6 +214,8 @@ import V1SelectionBar from '@/v1/components/vocabulary/V1SelectionBar.vue'
 import V1StatusState from '@/v1/components/common/V1StatusState.vue'
 import V1VocabularyTable from '@/v1/components/vocabulary/V1VocabularyTable.vue'
 import V1WordDetailDrawer from '@/v1/components/vocabulary/V1WordDetailDrawer.vue'
+
+const isDev = import.meta.env.DEV
 
 const PAGE_SIZE = 50
 const store = useV1LibraryStore()

@@ -46,7 +46,7 @@
         <option v-for="notebook in notebookOptions" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
       </select>
       <button type="button" class="v1-button v1-button--ghost" @click="resetFilters">重置</button>
-      <details class="v1-trash-debug">
+      <details v-if="isDev" class="v1-trash-debug">
         <summary>调试</summary>
         <button type="button" class="v1-button v1-button--ghost" @click="simulateLoadFailure">模拟加载失败</button>
       </details>
@@ -141,6 +141,8 @@ import { useV1LearningStore } from '@/v1/stores/learning'
 import type { V1LearningSession, V1SessionWordResult } from '@/v1/learning/types'
 import { addDaysToDayKey } from '@/v1/learning/time'
 import V1StatusState from '@/v1/components/common/V1StatusState.vue'
+
+const isDev = import.meta.env.DEV
 
 const route = useRoute()
 const router = useRouter()

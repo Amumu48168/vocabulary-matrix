@@ -19,7 +19,7 @@
       <button type="button" class="v1-button v1-button--secondary" :disabled="lookupState === 'loading'" @click="runLookup">
         {{ lookupState === 'loading' ? '模拟查询中…' : '模拟查询' }}
       </button>
-      <button type="button" class="v1-text-button" @click="forceLookupFailure">模拟查询失败</button>
+      <button v-if="isDev" type="button" class="v1-text-button" @click="forceLookupFailure">模拟查询失败</button>
     </div>
 
     <p v-if="lookupState === 'success'" class="v1-query-state success">已找到模拟候选，可逐项审核并补充。</p>
@@ -94,7 +94,7 @@
         <input v-model="emptyConfirmed" type="checkbox" />
         确认暂时空释义（不可进入学习队列）
       </label>
-      <details class="v1-dialog-debug">
+      <details v-if="isDev" class="v1-dialog-debug">
         <summary>异常模拟</summary>
         <label><input v-model="simulateSaveFailure" type="checkbox" /> 下次保存失败（保留输入）</label>
         <label><input v-model="simulateVersionConflict" type="checkbox" /> 模拟版本冲突</label>
@@ -117,6 +117,8 @@ import { Close } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useV1LibraryStore } from '@/v1/stores/library'
 import type { V1Word } from '@/v1/types'
+
+const isDev = import.meta.env.DEV
 
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{

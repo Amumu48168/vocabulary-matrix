@@ -12,7 +12,7 @@
         <p>软删除的词汇可恢复；永久删除后重新添加会生成新身份。</p>
       </div>
       <div class="v1-page-actions">
-        <details class="v1-trash-debug">
+        <details v-if="isDev" class="v1-trash-debug">
           <summary>调试</summary>
           <button type="button" class="v1-button v1-button--ghost" @click="simulateLoadFailure">模拟加载失败</button>
         </details>
@@ -71,6 +71,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { useV1LibraryStore } from '@/v1/stores/library'
 import type { V1BatchResult } from '@/v1/types'
 import V1StatusState from '@/v1/components/common/V1StatusState.vue'
+
+const isDev = import.meta.env.DEV
 
 const router = useRouter()
 const store = useV1LibraryStore()
