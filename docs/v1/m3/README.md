@@ -39,7 +39,7 @@ Router → Schema/Service → Repository/Model；每个私有请求从已验证�
 | M3-02 | [系统架构](SYSTEM-ARCHITECTURE.md)、[ADR](ADR-REGISTER.md) | v0.1-review 已完成草案，待集中审查 |
 | M3-03 | [账户认证与安全](AUTH-SECURITY-DESIGN.md) | v0.1-review 草案已完成，待集中审查 |
 | M3-04 | [字段目录](DATABASE-DESIGN.md)、[ERD](ERD.md)、[迁移计划](MIGRATION-PLAN.md) | v0.1-review 草案已形成，待接口/任务/安全一致性闭合 |
-| M3-05 | API-DESIGN + OpenAPI | 待设计 |
+| M3-05 | [API设计](API-DESIGN.md)、[OpenAPI](openapi.json)、[结构核查](API-TRACEABILITY.md) | v0.1-review 已形成接口目录与Schema草案，待独立验证及下游协议闭合 |
 | M3-06 | TASK-STORAGE-DESIGN | 待设计 |
 | M3-07 | PROVIDER-SELECTION | 准备稿可继承，账户资格/许可/真实测试待核 |
 | M3-08 | FRONTEND-INTEGRATION | 待设计 |
@@ -61,3 +61,7 @@ ACC-001–009 与 M2 模拟账户源码复核完成；账户/身份/凭证/会�
 ## 2026-12-11 M3-04 交付
 
 历史十表兼容继承，形成 49 张候选表的字段/归属/约束/索引目录、分域ERD与迁移计划；软硬删除、独立历史快照、来源链、双端关联恢复、学习反馈、文档页版本、候选审核/撤销、任务/配额/导入导出均有设计输入。表数量及技术细节未冻结；精确字段、Schema、位置信息、锁序、外部删除日志协议、容量分类、供应商等待M3-05/06/07/09及M3-10闭合。未执行DDL或迁移。下一项M3-05 API/OpenAPI。
+
+## 2026-12-12 M3-05 交付
+
+历史API V1.3兼容扩展：214个操作、181个路径、136个复用Schema；机械核查通过，未做完整标准验证、字段语义/真实接口测试或客户端生成。待审API-R01–08明确Cookie替代、选择快照、释义字段、学习计时、上传/锚点、任务/注销/永久删除及错误契约。下一项M3-06，补齐持久任务、文件和跨存储协议，M3-10集中审批。M4未授权。
