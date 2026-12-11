@@ -38,7 +38,7 @@ Router → Schema/Service → Repository/Model；每个私有请求从已验证�
 | M3-01 | 正式需求/历史DB API/前端基线复核与追溯 | 输入核验通过；初始追溯台账已形成，逐条设计闭合持续进行 |
 | M3-02 | [系统架构](SYSTEM-ARCHITECTURE.md)、[ADR](ADR-REGISTER.md) | v0.1-review 已完成草案，待集中审查 |
 | M3-03 | [账户认证与安全](AUTH-SECURITY-DESIGN.md) | v0.1-review 草案已完成，待集中审查 |
-| M3-04 | DATABASE-DESIGN + ERD + MIGRATION-PLAN | 待设计 |
+| M3-04 | [字段目录](DATABASE-DESIGN.md)、[ERD](ERD.md)、[迁移计划](MIGRATION-PLAN.md) | v0.1-review 草案已形成，待接口/任务/安全一致性闭合 |
 | M3-05 | API-DESIGN + OpenAPI | 待设计 |
 | M3-06 | TASK-STORAGE-DESIGN | 待设计 |
 | M3-07 | PROVIDER-SELECTION | 准备稿可继承，账户资格/许可/真实测试待核 |
@@ -57,3 +57,7 @@ Router → Schema/Service → Repository/Model；每个私有请求从已验证�
 ## 2026-12-11 M3-03 交付
 
 ACC-001–009 与 M2 模拟账户源码复核完成；账户/身份/凭证/会话/验证授权、逐资源权限、锁协议、注销与恢复、通知与外部依赖及验收矩阵已形成设计草案。建议不透明服务端会话替代旧JWT（显式待批准）、Argon2id与15位最短口令（待批准），不暴露目标账户目录；三渠道及已冻结7/30天等行为不变。下一项 M3-04 数据库、ERD、迁移。删除防复活跨存储协议、供应商真实资质和参数性能等仍需后续闭合；不宣称安全测试通过。
+
+## 2026-12-11 M3-04 交付
+
+历史十表兼容继承，形成 49 张候选表的字段/归属/约束/索引目录、分域ERD与迁移计划；软硬删除、独立历史快照、来源链、双端关联恢复、学习反馈、文档页版本、候选审核/撤销、任务/配额/导入导出均有设计输入。表数量及技术细节未冻结；精确字段、Schema、位置信息、锁序、外部删除日志协议、容量分类、供应商等待M3-05/06/07/09及M3-10闭合。未执行DDL或迁移。下一项M3-05 API/OpenAPI。
