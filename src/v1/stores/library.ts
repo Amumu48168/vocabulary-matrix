@@ -430,11 +430,13 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     term: string
     partOfSpeech: string
     definitions: string[]
+    definitionPartsOfSpeech?: (string | null)[]
     notebookId?: string | null
     note?: string
   }): { result: 'created' | 'duplicate'; wordId: string } {
     const existing = findActiveByTerm(input.term)
     if (existing) return { result: 'duplicate', wordId: existing.id }
+    const singleDefinition = input.definitions.filter((item) => item.trim()).length === 1
     const word: V1Word = {
       id: makeUniqueId('v1-word-local'),
       term: input.term.trim(),
@@ -444,7 +446,9 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
           id: makeUniqueId('v1-def'),
           text: text.trim(),
           // Single explicit input is unambiguous; multi-definition legacy callers retain word-level metadata.
-          ...(input.definitions.filter((item) => item.trim()).length === 1 ? { partOfSpeech: normalizeDefinitionPos(input.partOfSpeech) } : {}),
+          ...(input.definitionPartsOfSpeech?.[index] !== undefined
+            ? { partOfSpeech: normalizeDefinitionPos(input.definitionPartsOfSpeech[index]) }
+            : singleDefinition ? { partOfSpeech: normalizeDefinitionPos(input.partOfSpeech) } : {}),
           source: '手动添加（模拟）',
           order: index,
           deletedAt: null,
@@ -481,16 +485,19 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
     return { result: 'created', wordId: word.id }
   }
 
-  function mergeWord(wordId: string, input: { definitions: string[]; notebookIds?: string[]; note?: string }): void {
+  function mergeWord(wordId: string, input: { definitions: string[]; definitionPartsOfSpeech?: (string | null)[]; notebookIds?: string[]; note?: string }): void {
     const word = getWord(wordId)
     if (!word) return
-    const existing = new Set(word.definitions.filter((item) => !item.deletedAt).map((item) => item.text))
-    for (const text of input.definitions) {
+    for (const [index, text] of input.definitions.entries()) {
       const value = text.trim()
-      if (!value || existing.has(value)) continue
+      const inputPos = input.definitionPartsOfSpeech?.[index]
+      const pos = inputPos === undefined ? undefined : normalizeDefinitionPos(inputPos)
+      // Legacy callers keep text-only matching; explicit new POS is not discarded or assigned to old senses.
+      if (!value || word.definitions.some((item) => !item.deletedAt && item.text === value && (pos === undefined || pos === null || item.partOfSpeech === pos))) continue
       word.definitions.push({
         id: makeUniqueId('v1-def'),
         text: value,
+        partOfSpeech: pos,
         source: '合并补充（模拟）',
         order: word.definitions.length,
         deletedAt: null,
@@ -498,7 +505,6 @@ export const useV1LibraryStore = defineStore('v1-library', () => {
         sourceSnapshot: '合并补充（模拟）',
         copiedFromId: null,
       })
-      existing.add(value)
     }
     for (const notebookId of input.notebookIds ?? []) addWordToNotebook(wordId, notebookId)
     if (input.note?.trim()) {

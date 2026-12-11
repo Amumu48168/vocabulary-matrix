@@ -347,6 +347,22 @@ const mergeProtection = await evaluate(`(async () => {
 })()`)
 record('D6：导入增量合并释义且保护熟练度/人工释义', mergeProtection.status === 'completed' && mergeProtection.definitions.length === 2 && mergeProtection.definitions[0] === '人工释义' && mergeProtection.score === 70 && mergeProtection.mastered === false, JSON.stringify(mergeProtection))
 
+const multiPosImport = await evaluate(`(() => {
+  const b=window.__VM_V1_TEST__, l=b.library, tc=b.taskCenter
+  const w=l.findActiveByTerm('mergeprobed6')
+  l.mergeWord(w.id,{definitions:['人工释义','人工释义'],definitionPartsOfSpeech:['adj.','adj.']})
+  const manual=l.toRow(w).partOfSpeech
+  const rows=[{term:w.term,partOfSpeech:'v.',definition:'人工释义'},{term:w.term,partOfSpeech:'v.',definition:'人工释义'}]
+  const t=tc.createImportTask({fileName:'multi-pos.csv',format:'csv',rows,targetNotebookId:null})
+  tc.advance(true);tc.advance(true)
+  const preview=tc.getDataTask(t.task.id).previewRows.map(r=>r.status)
+  tc.confirmImportTask(t.task.id)
+  for(let i=0;i<3;i++)tc.advance(true)
+  const done=tc.getDataTask(t.task.id)
+  return {manual,pos:l.toRow(w).partOfSpeech,preview,counts:done.resultCounts,score:w.score,senses:w.definitions.map(d=>({text:d.text,pos:d.partOfSpeech})),source:w.sources.some(s=>s.title.includes('multi-pos.csv'))}
+})()`)
+record('R7.2：手动及导入同文本不同明确词性合并，重复跳过且保留来源/熟练度',multiPosImport.manual==='n. / adj.'&&multiPosImport.pos==='n. / adj. / v.'&&multiPosImport.preview.join(',')==='merge,duplicate'&&multiPosImport.counts.merged===1&&multiPosImport.counts.duplicate===1&&multiPosImport.score===70&&multiPosImport.senses.length===4&&multiPosImport.source,JSON.stringify(multiPosImport))
+
 const cancelImport = await evaluate(`(async () => {
   const b = window.__VM_V1_TEST__
   const tc = b.taskCenter
@@ -378,19 +394,23 @@ const exportRules = await evaluate(`(async () => {
   const jsonDownload = tc.downloadExport(jsonTask.task.id)
   let jsonValid = false
   let jsonCount = 0
+  let senseExportValid = false
   if (jsonDownload.status === 'success') {
     const parsed = JSON.parse(jsonDownload.content)
     jsonValid = Array.isArray(parsed.rows)
     jsonCount = parsed.rows.length
+    const row = parsed.rows.find(r=>r.term==='mergeprobed6')
+    senseExportValid = row?.definitions.length===4 && row?.definitionDetails.map(d=>d.partOfSpeech).join(',')==='n.,n.,adj.,v.' && download.content.includes('definitionDetails')
   }
   tc.setTestClock('2026-12-12T02:00:00.000Z')
   const expired = tc.downloadExport(exportTask.task.id)
   const regenerated = tc.regenerateExport(exportTask.task.id)
   const historyCount = tc.dataTasks.filter((task) => task.kind === 'export').length
-  return { status: completed.status, download, jsonValid, jsonCount, expired, regenerated: regenerated.status, historyCount }
+  return { status: completed.status, download, jsonValid, jsonCount, senseExportValid, expired, regenerated: regenerated.status, historyCount }
 })()`)
 record('D6：导出实际 CSV 内容并防公式注入', exportRules.status === 'completed' && exportRules.download.status === 'success' && exportRules.download.content.includes(`"'=2+3"`), JSON.stringify({ status: exportRules.status, content: exportRules.download?.content?.slice(0, 180) }))
 record('D6：JSON 导出合法；24 小时后拒绝下载并可重新生成保留历史', exportRules.jsonValid && exportRules.expired.status === 'failed' && exportRules.regenerated === 'created' && exportRules.historyCount >= 3, JSON.stringify(exportRules))
+record('R7.2：导出新增逐释义词性明细并保留旧字段',exportRules.senseExportValid===true,JSON.stringify({senseExportValid:exportRules.senseExportValid}))
 
 const taskCenterRules = await evaluate(`(() => {
   const b = window.__VM_V1_TEST__

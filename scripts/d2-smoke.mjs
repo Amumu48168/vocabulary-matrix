@@ -303,6 +303,10 @@ async function main() {
   await clickVisibleText('模拟查询')
   await sleep(500)
   await setInput('.v1-definition-input-row input', 'D2 新释义')
+  await setInput('input[aria-label="第1条释义词性"]', 'n.')
+  await clickVisibleText('添加一条释义')
+  await setInput('.v1-definition-input-row:nth-child(2) input:first-child', 'D2 第二释义')
+  await setInput('input[aria-label="第2条释义词性"]', 'v.')
   await evaluate(`document.querySelector('.v1-dialog-debug input')?.click()`)
   await clickVisibleText('保存（模拟）')
   await sleep(350)
@@ -328,6 +332,8 @@ async function main() {
   record('D2：添加新词汇', await evaluate(`document.body.innerText.includes('d2probe')`))
   const activeAfterAdd = await evaluate(`Number(document.querySelector('.v1-page-count')?.textContent || 0)`)
   record('D2：添加后列表计数增加', activeAfterAdd === 62, `count=${activeAfterAdd}`)
+  const addedPos = await evaluate(`(() => {const l=window.__VM_V1_TEST__.library; const w=l.findActiveByTerm('d2probe'); return {pos:l.toRow(w).partOfSpeech,definitions:w.definitions.map(d=>({text:d.text,pos:d.partOfSpeech}))}})()`)
+  record('R7.2：添加对话框逐条词性真实保存',addedPos.pos==='n. / v.'&&addedPos.definitions.length===2&&addedPos.definitions[0].text==='D2 新释义'&&addedPos.definitions[0].pos==='n.'&&addedPos.definitions[1].text==='D2 第二释义'&&addedPos.definitions[1].pos==='v.',JSON.stringify(addedPos))
 
   // Full detail + multiple definitions + source chain
   await openWord('ambiguous')

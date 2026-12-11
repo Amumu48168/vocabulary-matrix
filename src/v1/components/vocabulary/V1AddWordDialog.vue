@@ -47,14 +47,15 @@
           <input v-model="form.term" placeholder="英文原拼写" />
         </label>
         <label class="v1-form-row">
-          <span>词性</span>
-          <input v-model="form.partOfSpeech" placeholder="例如 adj." />
+          <span>首条释义词性（可选）</span>
+          <input v-model="form.definitionPartsOfSpeech[0]" aria-label="第1条释义词性" placeholder="例如 adj." />
         </label>
         <label class="v1-form-row">
           <span>释义</span>
           <div class="v1-definition-inputs">
             <div v-for="(_, index) in form.definitions" :key="index" class="v1-definition-input-row">
               <input v-model="form.definitions[index]" :placeholder="index === 0 ? '第一条有效释义' : '补充释义'" />
+              <input v-if="index > 0" v-model="form.definitionPartsOfSpeech[index]" :aria-label="`第${index + 1}条释义词性`" placeholder="词性（可选）" style="flex:0 1 104px;min-width:0" />
               <button
                 v-if="form.definitions.length > 1"
                 type="button"
@@ -65,7 +66,7 @@
                 <el-icon><Close /></el-icon>
               </button>
             </div>
-            <button type="button" class="v1-text-button" @click="form.definitions.push('')">添加一条释义</button>
+            <button type="button" class="v1-text-button" @click="appendDefinition">添加一条释义</button>
           </div>
         </label>
         <label class="v1-form-row">
@@ -136,7 +137,7 @@ const saving = ref(false)
 const formError = ref('')
 const form = reactive({
   term: '',
-  partOfSpeech: '',
+  definitionPartsOfSpeech: [''],
   definitions: [''],
   notebookId: '',
   phrase: '',
@@ -156,7 +157,7 @@ function reset(): void {
   saving.value = false
   formError.value = ''
   form.term = ''
-  form.partOfSpeech = ''
+  form.definitionPartsOfSpeech = ['']
   form.definitions = ['']
   form.notebookId = ''
   form.phrase = ''
@@ -185,7 +186,7 @@ async function runLookup(): Promise<void> {
     return
   }
   form.term = value
-  form.partOfSpeech = value.endsWith('ly') ? 'adv.' : value.endsWith('ize') ? 'v.' : 'adj.'
+  form.definitionPartsOfSpeech = [value.endsWith('ly') ? 'adv.' : value.endsWith('ize') ? 'v.' : 'adj.']
   form.definitions = [`模拟释义：${value}（可编辑）`]
   lookupState.value = 'success'
 }
@@ -196,9 +197,15 @@ function forceLookupFailure(): void {
   form.term = 'fail-demo'
 }
 
+function appendDefinition(): void {
+  form.definitions.push('')
+  form.definitionPartsOfSpeech.push('')
+}
+
 function removeDefinition(index: number): void {
   form.definitions.splice(index, 1)
-  if (!form.definitions.length) form.definitions.push('')
+  form.definitionPartsOfSpeech.splice(index, 1)
+  if (!form.definitions.length) appendDefinition()
 }
 
 function validate(): boolean {
@@ -241,8 +248,9 @@ function saveNew(): void {
   window.setTimeout(() => {
     const result = store.addWord({
       term: form.term,
-      partOfSpeech: form.partOfSpeech,
+      partOfSpeech: form.definitionPartsOfSpeech[0] ?? '',
       definitions: form.definitions,
+      definitionPartsOfSpeech: form.definitionPartsOfSpeech.map((pos) => pos.trim() || null),
       notebookId: form.notebookId || null,
       note: form.note,
     })
@@ -265,6 +273,7 @@ function mergeIntoExisting(): void {
   if (!duplicateWord.value) return
   store.mergeWord(duplicateWord.value.id, {
     definitions: form.definitions,
+    definitionPartsOfSpeech: form.definitionPartsOfSpeech.map((pos) => pos.trim() || null),
     notebookIds: form.notebookId ? [form.notebookId] : [],
     note: form.note,
   })
