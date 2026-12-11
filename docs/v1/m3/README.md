@@ -40,7 +40,7 @@ Router → Schema/Service → Repository/Model；每个私有请求从已验证�
 | M3-03 | [账户认证与安全](AUTH-SECURITY-DESIGN.md) | v0.1-review 草案已完成，待集中审查 |
 | M3-04 | [字段目录](DATABASE-DESIGN.md)、[ERD](ERD.md)、[迁移计划](MIGRATION-PLAN.md) | v0.1-review 草案已形成，待接口/任务/安全一致性闭合 |
 | M3-05 | [API设计](API-DESIGN.md)、[OpenAPI](openapi.json)、[结构核查](API-TRACEABILITY.md) | v0.1-review 已形成接口目录与Schema草案，待独立验证及下游协议闭合 |
-| M3-06 | TASK-STORAGE-DESIGN | 待设计 |
+| M3-06 | [任务与文件](TASK-STORAGE-DESIGN.md)、[删除恢复](DELETION-RECOVERY-PROTOCOL.md)、[契约增量](M3-06-CONTRACT-DELTA.md) | v0.1-review 已形成审查稿；待跨域合并及灾备验证 |
 | M3-07 | PROVIDER-SELECTION | 准备稿可继承，账户资格/许可/真实测试待核 |
 | M3-08 | FRONTEND-INTEGRATION | 待设计 |
 | M3-09 | TEST-DEPLOY-OPERATE | 待设计 |
@@ -67,3 +67,7 @@ ACC-001–009 与 M2 模拟账户源码复核完成；账户/身份/凭证/会�
 历史API V1.3兼容扩展：214个操作、181个路径、136个复用Schema；机械核查通过，未做完整标准验证、字段语义/真实接口测试或客户端生成。待审API-R01–08明确Cookie替代、选择快照、释义字段、学习计时、上传/锚点、任务/注销/永久删除及错误契约。下一项M3-06，补齐持久任务、文件和跨存储协议，M3-10集中审批。M4未授权。
 
 M3-05 v0.1-recheck：回读远端契约后修正短期证明的响应标记、文档未分类筛选与选择oneOf、空单词本列表、批量硬删确认及单项空释义约束；214操作、181路径、136 Schema不变。原生下载及Range待M3-06/08闭合。
+
+## 2026-12-12 M3-06 交付
+
+PG租约/取消/重试、原件发布/配额、页面版本/锚点/增量提取、精确撤销、导入导出、内部维护、独立删除意图与备份恢复设计已形成。补5张候选持久表及DB/API修订清单，尚未合并最终Schema（原49表/214操作基线不变）。十进制字节、租约/TTL等为待审参数；外部日志不可用且prepared意图未耐久时的灾备完整性、旧身份/凭据恢复、真实供应商与位置映射仍是上线阻塞审查。未执行真实PG/文件/恢复测试。下一项M3-07 外部服务选型与能力验证，不采购、不接真实服务，M4未授权。
