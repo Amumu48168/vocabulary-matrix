@@ -286,3 +286,6 @@ ADR-009候选：不透明256-bit会话secret，HttpOnly/Secure同源Cookie，DB�
 远端JSON回读后修正响应中的短期proof/CSRF/ticket误标writeOnly、文件夹未分类筛选和选择范围oneOf、可选单词本空数组、批量候选空释义仅单项、文档批量硬删二次确认。原件/导出/头像的原生下载与PDF Range仍为待审协议，不能因浏览器无法设置自定义Header而放松账户上下文检查。追加路径模板等价性检查，未做独立OpenAPI规范验证或运行测试。
 ## M3-10 v0.2-review 增量合并
 当前openapi.json为215操作/182路径/138Schema，64个待域审操作；旧章节数量为历史v0.1。合并上传阶段/多重复目标、配额可上传余额、任务事件版本、取消202、选择domain、页hash/位置状态、文档生命周期、撤销组期限、导出失效、学习翻面/范围及心跳、PDF Range 206/416、注销/单项硬删202与受限回执查询。上述状态/字段仍候选；批量删除pending、确认协议、授权证明、精确错误/DTO、历史摘要等残余见M3-10-AUDIT.md。未执行标准独立验证，不能直接生成实施SDK。旧接口清单新增 GET /deletions/{operation_id}/receipt (getDeletionReceipt；ACC-009/DAT-001/002)，非公开账户目录。
+
+## M3-10-R1 v0.3-review
+{"tables":56,"operations":218,"paths":185,"schemas":143,"refs":2787,"pending":94}。修订：预认证Cookie/context、用途绑定/当前和目标证明分离、密码操作分支；词典短期签名引用与历史中文非空候选、笔记分类候选、空词确认；关系ID及版本，学习device/session/owner_generation、翻面版本、心跳序号及临时auto-play；不可逆单项/批量操作ID、202 pending、注销预生成回执秘密及本人普通硬删查询。新增 PATCH /learning/sessions/{session_id}/auto-play、GET /deletions/{operation_id}、GET /deletion-batches/{batch_id}。具体命令和故障协议见 M3-10-R1-P0-CONTRACT.md，所有新技术选择仍待批准。普通命令错误集合/标准验证、领域语义/供应商实际验证未全部完成。禁止以机器Schema作为已批准实现契约。

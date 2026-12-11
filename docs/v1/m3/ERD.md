@@ -129,3 +129,19 @@ erDiagram
  }
 ```
 选择项历史ID无live FK；维护任务可无有效owner，专用权限；文档上传目标/结果为两个可空owner FK。已有ERD任务/通知及候选位置的新增字段以字段目录为准。此图仍未独立渲染验证。
+
+## 7. R1 认证上下文与最小收据（v0.3-review）
+```mermaid
+erDiagram
+ PREAUTH_CONTEXTS o|--o{ VERIFICATION_CHALLENGES : preauth
+ PREAUTH_CONTEXTS o|--o{ AUTH_GRANTS : preauth
+ AUTH_SESSIONS o|--o{ VERIFICATION_CHALLENGES : session
+ AUTH_SESSIONS o|--o{ AUTH_GRANTS : session
+ AUTH_COMMAND_RECEIPTS {
+  uuid id PK
+  uuid context_id
+  string context_kind
+  string command_kind
+ }
+```
+认证收据按context_kind服务校验，不设多态强FK，不可访问业务数据；物理清理按受控TTL。全目录56表，图未独立渲染。

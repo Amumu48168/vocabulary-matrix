@@ -103,3 +103,6 @@
 
 ## M3-10 v0.2-review 核查
 {"tables":54,"operations":215,"paths":182,"schemas":138,"refs":2726,"pending":64}；本地引用、operationId、路径等价模板/参数、required属性、JSON序列化机械检查零错误；非独立OpenAPI validator、非业务测试。新增回执操作getDeletionReceipt（ACC-009/DAT-001/002）。现有主题接口责任编号93个，设备及共享交互仍由FE台账承担。未解决字段语义、批量pending、供应商和恢复协议，见M3-10-AUDIT.md。
+
+## M3-10-R1 v0.3-review
+{"tables":56,"operations":218,"paths":185,"schemas":143,"refs":2787,"pending":94}；JSON回读前机械检查本地ref、operationId、路径/参数/security引用、required、56表与ERD名称通过；新增3操作：setLearningSessionAutoPlay、getOwnedDeletionStatus、getOwnedDeletionBatch。此为结构核查，不是独立OpenAPI validator、DDL或真实接口测试。原215操作为历史R0。

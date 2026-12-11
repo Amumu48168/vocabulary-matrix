@@ -3,7 +3,7 @@
 ## 1. 分阶段Alembic候选
 | revision候选 | 范围 | 依赖与校验 |
 |---|---|---|
-| 001_core_identity | users、身份/凭据/会话、challenge/grant、限流、安全事件/outbox、invite、command_receipts、deletion_operations、maintenance_jobs | 先定认证ADR；所有权/渠道唯一、并发撤销/最后渠道、非认证无owner的短期数据；暂不建立avatar循环FK |
+| 001_core_identity | users、身份/凭据/会话、challenge/grant、限流、安全事件/outbox、invite、command_receipts、deletion_operations、maintenance_jobs、preauth_contexts、auth_command_receipts | 先定认证ADR；所有权/渠道唯一、并发撤销/最后渠道、非认证无owner的短期数据；暂不建立avatar循环FK |
 | 002_vocabulary | 历史十表 + vocabulary_source_links | 先users/source，后word/content/关联；source_id非空，复合FK、软删唯一、排序/快照/来源链；users设置注册事务 |
 | 003_learning | word_masteries、sessions、queue、feedback、segments、daily_goal_snapshots | 引用词库/本/session；单活跃会话、幂等/历史live与snapshot分离；新词初始化0；已批准规则测试 |
 | 004_storage | storage_accounts、stored_files、storage_reservations | users已存在；后置users.avatar_file_id复合FK；quota初值精确字节待审；M4头像如需此revision提前到P0，不硬等M5 |
@@ -33,3 +33,5 @@ revision编号仅工作草案，正式Alembic revision ID生成后记录；保�
 必须使用真实PostgreSQL集成/并发测试，不能SQLite代替。每个revision保留schema快照/upgrade记录、约束验证、非破坏性回滚说明；生产数据库管理员操作需明确授权。实际清理、任务外部日志协议、密钥和备份/恢复、容量与依赖版本在M3-06/09闭合。没有执行任何迁移命令、数据库DDL、真实安全或性能测试。
 
 M3-10 v0.2-review：54表候选及页head复合FK、事件版本、文件发布、删除代次/回执字段已并入目录，005在文档/文件/预留父表之后建上传项及选择快照，maintenance_jobs前移001以支持P0安全清理/衰减；不提前实现未授权任务。M3-10-AUDIT.md残余阻塞仍需处理，未执行DDL或生成真实Alembic版本。
+
+R1候选56表：001先建preauth_contexts，再建立verification_challenges/auth_grants可空FK；auth_command_receipts短期独立状态，不能复制密码或登录秘密。实际DDL CHECK/索引/清理及跨域回滚尚未验证。
