@@ -202,8 +202,9 @@ await shot('05-wordbook-detail.png')
 
 await navigate('/v1/learning', 900)
 await shot('06-learning.png')
-await clickText('自定义')
-await sleep(300)
+if (!(await clickText('自由学习', '.v1-a514-mode-entry'))) throw new Error('学习入口缺失')
+await sleep(500)
+if (!(await evaluate(`location.search.includes('configure=1') && Boolean(document.querySelector('.v1-learning-config'))`))) throw new Error('未进入真实学习配置')
 await shot('07-config.png')
 
 // 会话：卡片 → 翻面答案 → 结果
