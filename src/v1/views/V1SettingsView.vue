@@ -354,7 +354,8 @@ const categories = [
   { value: 'documents' as const, label: '文档与阅读', description: '提取默认、阅读设备偏好' },
   { value: 'data' as const, label: '数据与存储', description: '配额、导入、导出' },
 ]
-const category = ref<V1SettingsCategory>('account')
+const props = defineProps<{ initialCategory?: V1SettingsCategory }>()
+const category = ref<V1SettingsCategory>(props.initialCategory ?? 'account')
 const nicknameDraft = ref(account.currentAccount?.nickname ?? '')
 const vocabularyDraft = reactive({ ...settings.settings.vocabulary })
 const quantityMode = ref<'10' | '20' | '50' | '100' | 'all' | 'custom'>('20')
@@ -423,6 +424,7 @@ function setCategory(value: V1SettingsCategory): void {
 }
 
 function applyRouteCategory(): void {
+  if (props.initialCategory) { category.value = props.initialCategory; return }
   const value = String(route.query.category ?? '')
   if (categories.some((item) => item.value === value)) category.value = value as V1SettingsCategory
 }
