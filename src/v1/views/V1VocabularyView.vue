@@ -43,18 +43,19 @@
           <option v-for="notebook in store.activeNotebooks" :key="notebook.id" :value="notebook.id">{{ notebook.name }}</option>
         </select>
       </label>
-      <button type="button" class="v1-button v1-button--ghost" :class="{ 'v1-filter-active': masteredOnly }" @click="masteredOnly = !masteredOnly">
+      <label class="v1-select-control v1-sort-control">
+        <span class="v1-sr-only">排序</span>
+        <select v-model="sortDirection" class="v1-a514-sort">
+          <option value="newest">添加时间 · 从新到旧</option>
+          <option value="oldest">添加时间 · 从旧到新</option>
+        </select>
+      </label>
+      <button type="button" class="v1-button v1-button--ghost v1-a514-clear" :class="{ 'v1-filter-active': masteredOnly }" @click="masteredOnly = !masteredOnly">
         仅已掌握
       </button>
       <button type="button" class="v1-button v1-button--ghost v1-clear-filter" @click="clearFilters">重置</button>
-      <button type="button" class="v1-button v1-button--ghost" @click="openTrash">回收站</button>
-      <label class="v1-select-control v1-sort-control">
-        <span class="v1-sr-only">排序</span>
-        <select v-model="sortDirection">
-          <option value="newest">添加时间 · 新 → 旧</option>
-          <option value="oldest">添加时间 · 旧 → 新</option>
-        </select>
-      </label>
+      <button type="button" class="v1-button v1-button--ghost v1-a514-clear" @click="openTrash">回收站</button>
+      <span class="v1-a514-match-count" aria-live="polite">{{ total }} 个匹配词汇</span>
       <details class="v1-demo-panel">
         <summary>调试控制</summary>
         <div class="v1-demo-popover">
@@ -103,13 +104,15 @@
           @open="openDrawer"
           @toggle="toggleRow"
           @toggle-page="togglePage"
-        />
+        >
+          <div class="v1-a514-load-end">
+            <span v-if="!hasMore" class="v1-load-end" role="status">已显示全部词汇</span>
+            <span v-else aria-hidden="true">继续下滑加载</span>
+          </div>
+        </V1VocabularyTable>
         <footer class="v1-table-foot">
           <span>已显示 {{ rows.length }} / {{ total }} 个词汇。</span>
-          <button v-if="hasMore" type="button" class="v1-button v1-button--secondary v1-load-more" @click="loadMore">
-            加载更多
-          </button>
-          <span v-else class="v1-load-end" role="status">已到末尾</span>
+          <button v-if="hasMore" type="button" class="v1-button v1-button--secondary v1-load-more" @click="loadMore">加载更多</button>
           <button type="button" class="v1-text-button v1-back-top" @click="scrollToTop">回到顶部 ↑</button>
         </footer>
       </div>

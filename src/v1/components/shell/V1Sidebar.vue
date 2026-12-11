@@ -1,10 +1,9 @@
 <template>
   <aside class="v1-sidebar" :class="{ 'is-collapsed': collapsed && !mobile, 'is-mobile': mobile }">
     <router-link to="/v1/vocabulary" class="v1-brand" aria-label="Vocabulary Matrix V1 原型" @click="handleNavigate">
-      <span class="v1-brand-mark">VM</span>
+      <span class="v1-brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       <span v-if="!collapsed || mobile" class="v1-brand-copy">
-        <strong>Vocabulary Matrix</strong>
-        <span>A5.14 · Daylight</span>
+        <strong>Vocabulary<br />Matrix</strong>
       </span>
     </router-link>
 
@@ -19,20 +18,27 @@
       >
         <router-link
           :to="item.path"
-          class="v1-nav-item"
+          class="v1-nav-item" :data-view="item.name"
           :class="{ active: isActive(item.path) }"
           :aria-current="isActive(item.path) ? 'page' : undefined"
           @click="handleNavigate"
         >
-          <el-icon><component :is="item.icon" /></el-icon>
+          <svg v-if="item.name === 'home'" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10H4V10z M9 20v-6h6v6"></path></svg>
+          <svg v-if="item.name === 'vocabulary'" aria-hidden="true" viewBox="0 0 24 24"><rect height="16" rx="2" width="16" x="4" y="4"></rect><path d="M4 9h16M9 9v11"></path></svg>
+          <svg v-if="item.name === 'notebooks'" aria-hidden="true" viewBox="0 0 24 24"><rect height="18" rx="2" width="14" x="6" y="3"></rect><path d="M3 7h5M3 12h5M3 17h5"></path></svg>
+          <svg v-if="item.name === 'learning'" aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5z M3 12l9 5 9-5M3 16l9 5 9-5"></path></svg>
+          <svg v-if="item.name === 'documents'" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5z M14 3v6h5M8 13h8M8 17h8"></path></svg>
+          <svg v-if="item.name === 'settings'" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"></circle><circle cx="12" cy="12" r="2"></circle><path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>
           <span v-if="!collapsed || mobile" class="v1-nav-label">{{ item.label }}</span>
         </router-link>
       </el-tooltip>
     </nav>
 
     <div class="v1-side-bottom">
-      <RouterLink to="/v1/welcome" class="v1-side-tool">产品介绍 / 登录</RouterLink>
-      <V1DisplaySettings />
+      <RouterLink to="/v1/welcome" class="v1-side-tool v1-side-intro">产品介绍 / 登录</RouterLink>
+      <details class="v1-sidebar-preferences">
+        <summary aria-label="侧栏与显示偏好">偏好</summary>
+        <V1DisplaySettings />
       <button
         v-if="!mobile"
         type="button"
@@ -46,6 +52,7 @@
         </el-icon>
         <span v-if="!collapsed" class="v1-side-tool-label">折叠侧栏</span>
       </button>
+      </details>
       <p v-if="!collapsed || mobile" class="v1-side-note">原型 · 合成数据</p>
     </div>
   </aside>

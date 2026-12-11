@@ -17,55 +17,40 @@
     <div class="v1-book-toolbar">
       <RouterLink to="/v1/notebooks" class="v1-book-tab active">全部单词本</RouterLink>
       <RouterLink to="/v1/notebooks/trash" class="v1-book-tab">回收站 {{ store.trashedNotebooks.length }}</RouterLink>
+      <label class="v1-select-control"><span class="v1-sr-only">单词本排序</span><select v-model="bookSort"><option value="recent">最近更新</option><option value="name">按名称</option></select></label>
       <span class="v1-book-toolbar-spacer"></span>
       <span class="v1-count">{{ sortedNotebooks.length }} / {{ store.activeNotebooks.length }} 个单词本</span>
     </div>
 
-    <div v-if="store.activeNotebooks.length" class="v1-notebook-grid">
-      <article
-        v-for="notebook in sortedNotebooks"
-        :key="notebook.id"
-        class="v1-notebook-card"
-        tabindex="0"
-        @click="openNotebook(notebook.id)"
-        @keydown.enter.prevent="openNotebook(notebook.id)"
-      >
-        <div class="v1-notebook-cover" :style="{ background: notebook.color }">
-          <el-icon><component :is="iconOf(notebook.icon)" /></el-icon>
-          <el-dropdown trigger="click" @command="(command: string) => handleCardCommand(command, notebook)" @click.stop>
-            <button type="button" class="v1-notebook-more" aria-label="更多单词本操作" @click.stop>···</button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="edit">编辑</el-dropdown-item>
-                <el-dropdown-item command="delete">删除到回收站</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </div>
-        <div class="v1-notebook-body">
-          <h2>{{ notebook.name }}</h2>
-          <p>{{ notebook.description || '暂无描述' }}</p>
-          <div class="v1-notebook-meta">
-            <span>{{ store.notebookWordCount(notebook.id) }} 个词汇</span>
+    <div class="v1-a514-book-scroll">
+      <div v-if="sortedNotebooks.length" class="v1-notebook-grid">
+        <article v-for="notebook in sortedNotebooks" :key="notebook.id" class="v1-notebook-card"
+          tabindex="0" @click="openNotebook(notebook.id)" @keydown.enter.self.prevent="openNotebook(notebook.id)">
+          <button type="button" class="v1-a514-book-open" @click.stop="openNotebook(notebook.id)">
+            <span class="v1-a514-book-icon" :style="{ color: '#075985', backgroundColor: notebook.color }">
+              <el-icon><component :is="iconOf(notebook.icon)" /></el-icon>
+            </span>
+            <span class="v1-a514-book-copy">
+              <strong class="v1-a514-book-name">{{ notebook.name }}</strong>
+              <span class="v1-a514-book-meta">{{ store.notebookWordCount(notebook.id) }} 个词汇</span>
+              <span v-if="notebook.description" class="v1-a514-book-description" :title="notebook.description">{{ notebook.description }}</span>
+            </span>
+          </button>
+          <div class="v1-a514-book-card-footer">
             <span>更新于 {{ formatDate(notebook.updatedAt) }}</span>
+            <span class="v1-a514-book-actions">
+              <button type="button" class="v1-a514-book-action" @click.stop="openEdit(notebook)">编辑</button>
+              <button type="button" class="v1-a514-book-action danger" @click.stop="deleteNotebook(notebook)">删除</button>
+            </span>
           </div>
-        </div>
-      </article>
-
-      <button type="button" class="v1-notebook-add" @click="openCreate">
-        <el-icon><Plus /></el-icon>
-        <span>新建单词本</span>
-      </button>
+        </article>
+      </div>
+      <V1StatusState v-else :type="store.activeNotebooks.length ? 'no-match' : 'empty'"
+        :title="store.activeNotebooks.length ? '没有匹配的单词本' : '还没有单词本'"
+        :description="store.activeNotebooks.length ? '尝试调整搜索条件。' : '创建一个单词本，把同一主题的词汇组织在一起。'">
+        <button v-if="!store.activeNotebooks.length" type="button" class="v1-button v1-button--primary" @click="openCreate">新建单词本</button>
+      </V1StatusState>
     </div>
-
-    <V1StatusState
-      v-else
-      type="empty"
-      title="还没有单词本"
-      description="创建一个单词本，把同一主题的词汇组织在一起。"
-    >
-      <button type="button" class="v1-button v1-button--primary" @click="openCreate">新建单词本</button>
-    </V1StatusState>
 
     <el-dialog v-model="dialogOpen" :title="editingId ? '编辑单词本' : '新建单词本'" width="520px" class="v1-dialog" :close-on-click-modal="false">
       <div class="v1-form">
@@ -146,11 +131,12 @@ const ICONS = [
   { name: 'FolderOpened', label: '文件夹', component: FolderOpened },
 ]
 
+const bookSort = ref<'recent' | 'name'>('recent')
 const listQuery = computed(() => chrome.search.trim().toLowerCase())
 const sortedNotebooks = computed(() =>
   [...store.activeNotebooks]
     .filter((notebook) => !listQuery.value || `${notebook.name} ${notebook.description}`.toLowerCase().includes(listQuery.value))
-    .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)),
+    .sort((a, b) => bookSort.value === 'name' ? a.name.localeCompare(b.name, 'zh-CN') || a.id.localeCompare(b.id) : b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)),
 )
 
 onMounted(() => {

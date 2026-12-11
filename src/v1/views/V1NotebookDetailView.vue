@@ -26,26 +26,27 @@
     </div>
 
     <div class="v1-notebook-table-panel">
-      <div v-if="linkedWords.length" class="v1-notebook-table-wrap">
+      <div v-if="linkedWords.length" ref="bookScroll" class="v1-notebook-table-wrap" @scroll.passive="onBookScroll">
         <table class="v1-table v1-library-table v1-notebook-table" aria-label="单词本词汇">
+          <colgroup><col class="v1-col-term"/><col class="v1-col-score"/><col class="v1-col-pos"/><col class="v1-col-def"/></colgroup>
           <thead>
             <tr>
               <th scope="col">词汇</th>
-              <th scope="col" class="v1-score-head">熟练度</th>
+              <th scope="col" class="v1-score-head"><span>熟练度</span></th>
               <th scope="col">词性</th>
               <th scope="col">释义</th>
             </tr>
           </thead>
           <tbody>
             <tr
-              v-for="item in linkedWords"
+              v-for="item in visibleLinkedWords"
               :key="item.word.id"
               tabindex="0"
               @click="openWord(item.word.id)"
               @keydown.enter.prevent="openWord(item.word.id)"
             >
               <td class="v1-term-cell"><span class="v1-term" :title="item.word.term">{{ item.word.term }}</span></td>
-              <td class="v1-score-cell">{{ Math.round(item.word.score) }}%</td>
+              <td class="v1-score-cell"><span class="v1-a514-percent">{{ Math.round(item.word.score) }}%</span></td>
               <td class="v1-pos">{{ item.word.partOfSpeech || '—' }}</td>
               <td class="v1-definition">
                 <span v-if="definitionOf(item.word.id)" :title="definitionOf(item.word.id)">{{ definitionOf(item.word.id) }}</span>
@@ -54,11 +55,16 @@
             </tr>
           </tbody>
         </table>
+        <div class="v1-a514-load-end">
+          <span v-if="visibleLinkedWords.length === linkedWords.length" role="status">已显示全部词汇</span>
+          <span v-else aria-hidden="true">继续下滑加载</span>
+        </div>
       </div>
       <V1StatusState v-else type="empty" title="这个单词本还是空的" description="从个人词库添加已有词汇；同一个词汇可以属于多个单词本。">
         <button type="button" class="v1-button v1-button--primary" @click="openAddDialog">添加已有词汇</button>
       </V1StatusState>
     </div>
+    <footer class="v1-a514-book-foot">已显示 {{ visibleLinkedWords.length }} / {{ linkedWords.length }} 个词汇<button v-if="visibleLinkedWords.length < linkedWords.length" type="button" class="v1-button v1-button--secondary v1-load-more" @click="loadBookMore">加载更多</button><button type="button" class="v1-text-button" @click="bookScroll?.scrollTo({ top: 0 })">回到顶部 ↑</button></footer>
 
     <el-dialog v-model="manageOpen" title="编辑单词本" width="620px" class="v1-dialog">
       <p class="v1-dialog-hint">调整顺序或移除关联；不会删除个人词库中的词汇。</p>
@@ -161,6 +167,15 @@ const linkedWords = computed(() => {
   if (!detailQuery.value) return allLinkedWords.value
   return allLinkedWords.value.filter((item) => `${item.word.term} ${definitionOf(item.word.id)}`.toLowerCase().includes(detailQuery.value))
 })
+const bookScroll = ref<HTMLElement | null>(null)
+const bookLimit = ref(50)
+const visibleLinkedWords = computed(() => linkedWords.value.slice(0, bookLimit.value))
+function loadBookMore(): void { bookLimit.value = Math.min(bookLimit.value + 50, linkedWords.value.length) }
+function onBookScroll(): void {
+  const el = bookScroll.value
+  if (el && visibleLinkedWords.value.length < linkedWords.value.length && el.scrollTop + el.clientHeight >= el.scrollHeight - 80) loadBookMore()
+}
+watch([detailQuery, () => route.params.notebookId], () => { bookLimit.value = 50; bookScroll.value?.scrollTo({ top: 0 }) })
 onMounted(() => {
   recordVisit()
   chrome.configure({

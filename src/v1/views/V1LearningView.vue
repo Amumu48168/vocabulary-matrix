@@ -101,7 +101,8 @@
         </p>
       </div>
 
-      <aside class="v1-learning-side">
+      <details class="v1-learning-side v1-a514-learning-preferences">
+        <summary>学习偏好与当前状态</summary>
         <section class="v1-learning-panel">
           <h2>每日目标</h2>
           <label class="v1-inline-check">
@@ -135,7 +136,7 @@
           <p>当前连续 {{ stats.currentStreak }} 天 · 最长 {{ stats.longestStreak }} 天</p>
           <RouterLink class="v1-text-button" to="/v1/learning/stats">查看完整统计 →</RouterLink>
         </section>
-      </aside>
+      </details>
     </section>
   </section>
 </template>

@@ -21,8 +21,9 @@
 
     <section class="v1-home-today" aria-label="今日目标与继续学习">
       <div class="v1-home-today-copy">
-        <span class="v1-home-kicker">今日目标</span>
-        <h2>{{ goalEnabled ? `${goal.actual} / ${goal.goal} 个不同词汇` : '每日目标已停用' }}</h2>
+        <span class="v1-home-kicker">今日学习</span>
+        <h2 v-if="goalEnabled" class="v1-a514-goal-number"><span>{{ goal.actual }}</span><small> / {{ goal.goal }} 个词汇</small></h2>
+        <h2 v-else>每日目标已停用</h2>
         <p v-if="goalEnabled">有效反馈同日按词汇去重；完成目标不限制继续学习。</p>
         <p v-else>目标已停用，学习记录仍在继续；可前往学习中心重新启用。</p>
         <div v-if="goalEnabled" class="v1-home-goal-track" role="progressbar" :aria-valuenow="goal.actual" :aria-valuemin="0" :aria-valuemax="goal.goal">
@@ -65,7 +66,7 @@
       </button>
     </section>
 
-    <section class="v1-home-section" aria-label="共享统计">
+    <section class="v1-home-section" data-a514-metrics aria-label="共享统计">
       <div class="v1-home-section-head">
         <h2>当前概况</h2>
         <span>实时共享数据</span>

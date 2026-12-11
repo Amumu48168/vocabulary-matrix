@@ -17,6 +17,7 @@ import { useV1TaskCenterStore } from './v1/tasks/store'
 import './styles/index.css'
 import './v1/styles/index.css'
 import './v1/styles/ux-a5.css'
+import './v1/styles/a514-visual-parity.css'
 
 initTheme()
 

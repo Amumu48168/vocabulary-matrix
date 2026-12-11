@@ -227,7 +227,7 @@ async function main() {
   })()`)
   record('D1 修复：熟练度百分比列稳定居中', profAlignment === 1, `unique_center=${profAlignment}`)
 
-  await evaluate(`document.querySelector('.v1-display-settings-trigger')?.click()`)
+  await evaluate(`(() => { const menu = document.querySelector('.v1-sidebar-preferences'); if (menu) menu.open = true; document.querySelector('.v1-display-settings-trigger')?.click() })()` )
   await sleep(200)
   await clickVisibleText('宽松', '.v1-segmented button')
   await evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))')
@@ -249,7 +249,7 @@ async function main() {
     fixedLayout.rowHeight === 46 && fixedLayout.rowHeights === 1 && fixedLayout.cells === 5 && fixedLayout.whiteSpace === 'nowrap' && fixedLayout.overflow === 'hidden',
     JSON.stringify(fixedLayout),
   )
-  await evaluate(`document.querySelector('.v1-display-settings-trigger')?.click()`)
+  await evaluate(`(() => { const menu = document.querySelector('.v1-sidebar-preferences'); if (menu) menu.open = true; document.querySelector('.v1-display-settings-trigger')?.click() })()` )
   await sleep(200)
   await clickVisibleText('紧凑', '.v1-segmented button')
   await evaluate('document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))')

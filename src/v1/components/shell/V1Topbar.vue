@@ -7,13 +7,13 @@
       <button v-if="chrome.backVisible" type="button" class="v1-topbar-back" aria-label="返回" @click="goBack">‹</button>
       <div class="v1-topbar-title">
         <h1>{{ displayTitle }}</h1>
-        <span v-if="displaySubtitle">{{ displaySubtitle }}</span>
+        <span v-if="displaySubtitle" class="v1-a514-subtitle">{{ displaySubtitle }}</span>
         <button v-if="chrome.searchVisible" type="button" class="v1-topbar-clear-search" aria-label="清除搜索" @click="clearSearch">×</button>
       </div>
     </div>
 
     <label v-if="chrome.searchVisible" class="v1-topbar-search">
-      <el-icon><Search /></el-icon>
+      <svg aria-hidden="true" class="v1-a514-search-icon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg>
       <input
         ref="searchInput"
         :value="chrome.search"
@@ -30,7 +30,6 @@
         <span aria-hidden="true">＋</span>{{ chrome.primaryLabel }}
       </button>
       <button type="button" class="v1-task-entry" aria-label="打开任务中心" @click="$emit('tasks')">
-        <el-icon><Bell /></el-icon>
         <span>任务 {{ summary.running }}</span>
         <span v-if="summary.unread" class="v1-task-unread-dot" :title="`${summary.unread} 条未读`">{{ summary.unread }}</span>
       </button>
