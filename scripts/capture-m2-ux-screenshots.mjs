@@ -144,7 +144,9 @@ function verifyGeometry(m) {
     check('search options receive pointer hit',m.readerSearchClickable.length===2&&m.readerSearchClickable.every(Boolean),m.readerSearchClickable)
   }
   if (m.name==='55-reader-390-search.png') {
-    check('narrow actual original-text matches and navigation accessible',m.readerSearchHits>0&&/^1\\/[1-9]\\d*$/.test(m.readerSearchCount)&&visible(m.readerSearchField)&&visible(m.readerSearchTrigger)&&m.readerSearchNavigation.length===2&&m.readerSearchNavigation.every(visible)&&m.pageOverflow<=1,{hits:m.readerSearchHits,count:m.readerSearchCount,nav:m.readerSearchNavigation})
+    const matchParts = m.readerSearchCount.split('/')
+    const [currentMatch, matchTotal] = matchParts
+    check('narrow actual original-text matches and navigation accessible',m.readerSearchHits>0&&matchParts.length===2&&currentMatch==='1'&&Number.isInteger(Number(matchTotal))&&Number(matchTotal)>0&&visible(m.readerSearchField)&&visible(m.readerSearchTrigger)&&m.readerSearchNavigation.length===2&&m.readerSearchNavigation.every(visible)&&m.pageOverflow<=1,{hits:m.readerSearchHits,count:m.readerSearchCount,nav:m.readerSearchNavigation})
   }
   if (/^16-setting-[1-6]\.png$/.test(m.name) && w===1440) check('settings content near 915px',near(r.settingsContent?.w,915,8),r.settingsContent)
   if (['24-import.png','22-export.png'].includes(m.name)) {
