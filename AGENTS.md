@@ -2,12 +2,13 @@
 
 ## 项目
 
-Vocabulary Matrix V1.0，当前处于 M2-UX A5.14 Daylight Glass 全量界面重构与集中验收阶段。
+Vocabulary Matrix V1.0，当前处于 **M3 正式技术设计阶段**。M2 已于 2026-12-11 获产品负责人批准通过，PR #8 已合并至 v1.0-dev。M3 仅授权设计、核对及契约审查；未授权 M4 后端实现、采购、正式部署或合并 main。
 
 - 仓库：`Amumu48168/vocabulary-matrix`
 - 稳定基线：`v0.9.0` / `main`
 - 当前开发分支：`v1.0-dev`
-- 当前任务入口：GitHub Issue `#7`（D6 Issue #6 保持开放待工程评审）
+- 当前任务入口：GitHub Issue `#9`（M3 技术设计）；#6、#7 已完成并关闭；#10 为上线后非关键视觉优化。
+- M2 已验收候选：`84fe7f7eac7d752221ac2c56127e62d072237d6c`；合并基线：`e31f6125f6322ff484d120657802a48e8c2a2516`，文件树一致。参见 [M2 验收记录](docs/v1/M2-ACCEPTANCE.md) 和 [M3 设计入口](docs/v1/m3/README.md)。
 - 公开介绍：`/v1/welcome`
 - 登录注册：`/v1/login`
 - 首页工作台：`/v1/home`
@@ -21,7 +22,7 @@ Vocabulary Matrix V1.0，当前处于 M2-UX A5.14 Daylight Glass 全量界面重
 - 阅读器：`/v1/documents/:documentId/reader`
 - V0.9 入口：`/home`
 
-D1–D5 已获有条件通过；D6 功能已交付且 Issue #6 保持开放；A5.14 UI/UX 已获产品认可，当前完成全量视觉/交互重构，等待集中体验与业务回归验收。
+D1–D6、A5.14 UI/UX、Run #17 与 Harness 独立复审已完成，用户正式批准 M2。下列 D1–D6 及 M2-UX 规则是已验收前端行为和历史阶段约束；不得用模拟实现取代冻结产品需求、正式安全规则或 M3 尚未批准的技术契约。
 
 ## 产品边界
 
@@ -29,7 +30,7 @@ D1–D5 已获有条件通过；D6 功能已交付且 Issue #6 保持开放；A5
 - D4 只做文档库、导入、阅读、提取、候选审核、任务中心切片、回收站及共享词库/学习联动。
 - D5 只做首页工作台、共享统计/最近记录与业务路由筛选。
 - D6 实现公开介绍、统一认证、个人账户安全、六类设置、词汇导入导出、统一任务中心与账户级模拟隔离；不进入 M3，不新增一级导航或独立任务页。
-- 不接真实后端、微信/短信/邮箱、认证服务、词典、音频、LLM/RAG/OCR 或真实 PDF 解析服务。
+- M2 前端基线不接真实后端/认证/词典/音频/真实 PDF；M3 设计这些已冻结的真实能力，但不提前接入服务或写后端实现。LLM/RAG/OCR 不因 M3 启动而自动纳入范围。
 - A5.14 视觉方向已获认可：白昼透明玻璃、品牌 #38BDF8、主 CTA 135° #7DD3FC → #38BDF8；不得擅自改回暗灰/紫粉或大范围蓝底。
 - 词库/单词本四业务列为词汇｜熟练度｜词性｜释义，固定 46px，无用户可见分页，50 条增量加载；详情/管理保留完整内容与操作。
 - V1 用户文案统一“单词本”；notebook 实体、ID、关系、存储、路由和导入导出兼容格式不破坏性迁移。
@@ -139,27 +140,28 @@ node scripts/smoke-test.mjs
 
 - 只在 `v1.0-dev` 提交和推送。
 - 不修改/合并/强推 `main`，不移动 `v0.9.0`，不执行 destructive reset/clean。
-- 不自动合并，不上传私有基线、真实用户文档或密钥。
+- 不自动合并，不上传私有基线、真实用户文档或密钥。M2 PR #8 已经明确授权合并，不能推定后续 PR 或 M4 实施也已授权。M3 仅文档及设计审查，保留 M2 源码基线。
 - 提交前审查公开内容、构建缓存、临时 Chrome 和 `.tmp`。
 
 ## 当前验证基线
 
 - D1：`scripts/d1-smoke.mjs`（38）
-- D2：`scripts/d2-smoke.mjs`（42）
+- D2：`scripts/d2-smoke.mjs`（43）
 - D2 复核：`scripts/d2-review-smoke.mjs`（28）
 - D3 规则：`scripts/d3-rules-test.mjs`（24）
 - D3 定向复核：`scripts/d3-review-smoke.mjs`（25）
-- D3 E2E：`scripts/d3-smoke.mjs`（25）
+- D3 E2E：`scripts/d3-smoke.mjs`（27）
 - D4 规则：`scripts/d4-rules-test.mjs`（45）
 - D4 E2E：`scripts/d4-smoke.mjs`（24）
 - 对比度：`scripts/d1-contrast.mjs`（19 静态色值）
 - V0.9：`scripts/smoke-test.mjs`（32）
 - D5 规则：`scripts/d5-rules-test.mjs`（12）
 - D5 E2E：`scripts/d5-smoke.mjs`（34）
-- D6 规则：`scripts/d6-rules-test.mjs`（39）
-- D6 E2E：`scripts/d6-smoke.mjs`（26）
-- M2-UX 规则：`scripts/ux-rules-test.mjs`（23）
-- M2-UX 截图：`scripts/capture-m2-ux-screenshots.mjs`（39 参考状态 + 补充响应式/深色）
+- D6 规则：`scripts/d6-rules-test.mjs`（42）
+- D6 E2E：`scripts/d6-smoke.mjs`（29）
+- M2-UX 规则：`scripts/ux-rules-test.mjs`（28）
+- M2-UX 截图：`scripts/capture-m2-ux-screenshots.mjs`（Run #17：55 张开发截图、80 项几何断言）
+- 生产隔离：`scripts/production-isolation-test.mjs`（19；13 张 CI 生产截图）
 - D4 报告：`docs/v1/D4-IMPLEMENTATION-REPORT.md`
 - D5 报告：`docs/v1/D5-IMPLEMENTATION-REPORT.md`
 - D6 报告：`docs/v1/D6-IMPLEMENTATION-REPORT.md`

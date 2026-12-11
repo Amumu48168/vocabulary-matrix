@@ -1,5 +1,7 @@
 # Vocabulary Matrix · 词汇矩阵（V0.9 矩阵 · 熟练度 · 待整理 · 成长）
 
+> **V1.0 开发进度（2026-12-11）**：M2 已批准验收，PR #8 已合并至 `v1.0-dev`，当前进入 M3 技术设计（Issue #9）。V1.0 原型入口 `/v1/welcome`、`/v1/login`、`/v1/home`，仍为前端模拟，不具备正式后端/认证安全边界。参见 [M2 验收记录](docs/v1/M2-ACCEPTANCE.md)、[M3 技术设计入口](docs/v1/m3/README.md)。以下正文保留 V0.9 历史说明；稳定 `main` / `v0.9.0` 不变。
+
 > 产品负责人评审用的可点击前端原型。**纯前端、无后端、无数据库、无真实 AI 调用**，全部内容为演示数据。
 
 ![词汇矩阵首页（浅色）](docs/screenshots/home-matrix-light.png)
