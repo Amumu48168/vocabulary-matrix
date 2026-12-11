@@ -145,3 +145,5 @@ erDiagram
  }
 ```
 认证收据按context_kind服务校验，不设多态强FK，不可访问业务数据；物理清理按受控TTL。全目录56表，图未独立渲染。
+
+R2：SELECTION_SNAPSHOTS/ITEMS复用普通永久删除执行批次，domain扩展；execution_id为本人批次ID，selection item的operation_id仅历史关联、不使独立不可逆日志依赖活跃业务对象。迁移基础前移M4；表数仍56。独立决定/身份checkpoint在外部权威层，未冻结实现或渲染ERD。

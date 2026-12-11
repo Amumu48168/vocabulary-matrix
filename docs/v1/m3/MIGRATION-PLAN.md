@@ -35,3 +35,6 @@ revision编号仅工作草案，正式Alembic revision ID生成后记录；保�
 M3-10 v0.2-review：54表候选及页head复合FK、事件版本、文件发布、删除代次/回执字段已并入目录，005在文档/文件/预留父表之后建上传项及选择快照，maintenance_jobs前移001以支持P0安全清理/衰减；不提前实现未授权任务。M3-10-AUDIT.md残余阻塞仍需处理，未执行DDL或生成真实Alembic版本。
 
 R1候选56表：001先建preauth_contexts，再建立verification_challenges/auth_grants可空FK；auth_command_receipts短期独立状态，不能复制密码或登录秘密。实际DDL CHECK/索引/清理及跨域回滚尚未验证。
+
+## R2 v0.4-review 迁移调整（候选）
+selection_snapshots/items基础结构前移至001跨域控制（在users之后，无文档强FK），005只扩展文档选择处理，不重复建表；保留其他既有迁移依赖。deletion_operations和auth检查、notebook_words恢复唯一键、word_masteries状态检查、时间段检查须以真实PG正反例验证。尚未执行DDL；实际revision与身份安全checkpoint方案待批准。
