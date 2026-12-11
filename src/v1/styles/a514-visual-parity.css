@@ -887,3 +887,44 @@ html[data-v1-active] .v1-library-table :is(.v1-pos,.v1-definition) > span {
   display:block; max-width:100%; min-width:0;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
+
+/* R4: A5.14 learning landing / configuration.
+   Directly derived from approved .pane, .goal, .choicegrid and .config.
+   Real goal and history data remain store-driven. */
+html[data-v1-active] :is(.v1-a514-learning-goal,.v1-a514-mode-entry,.v1-a514-learning-recent) {
+  min-width:0; padding:18px; border:1px solid var(--v1-border);
+  border-radius:18px; background:var(--v1-surface); color:var(--v1-text);
+}
+html[data-v1-active]:not([data-v1-theme="dark"]) :is(.v1-a514-learning-goal,.v1-a514-mode-entry,.v1-a514-learning-recent) {
+  background:rgba(255,255,255,.10); border:1px solid #ffffffb8;
+  box-shadow:0 9px 24px #33517a0c,inset 0 1px 0 #fff,inset 0 -1px 0 #33517a0d;
+}
+html[data-v1-active] .v1-a514-learning-goal { display:grid;grid-template-columns:1.4fr 1fr;gap:25px;align-items:center; }
+html[data-v1-active] .v1-a514-learning-number {font-size:38px;font-weight:620;letter-spacing:-1px;line-height:1.4;}
+html[data-v1-active] .v1-a514-learning-number span {font-size:13px;color:var(--v1-muted);letter-spacing:0;}
+html[data-v1-active] .v1-a514-learning-bar {height:9px;border-radius:10px;background:var(--v1-border);overflow:hidden;}
+html[data-v1-active] .v1-a514-learning-bar i {display:block;height:100%;background:linear-gradient(135deg,#7dd3fc,#38bdf8);}
+html[data-v1-active] .v1-a514-mode-entries {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0 20px;}
+html[data-v1-active] .v1-a514-mode-entry {display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;padding:15px;border-radius:14px;font:inherit;cursor:pointer;}
+html[data-v1-active] .v1-a514-mode-entry strong {font-size:14px;font-weight:600;}
+html[data-v1-active] :is(.v1-a514-mode-entry span,.v1-a514-learning-goal p,.v1-a514-learning-recent p,.v1-a514-recent-line span) {font-size:13px;color:var(--v1-muted);}
+html[data-v1-active] .v1-a514-mode-entry:hover {border-color:#38bdf888;background:var(--v1-accent-soft);}
+html[data-v1-active] .v1-a514-recent-line {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:47px;padding:7px 0;border-bottom:1px solid var(--v1-border);}
+html[data-v1-active] .v1-a514-recent-line > div {min-width:0;}
+html[data-v1-active] .v1-a514-recent-line strong {font-weight:600;}
+html[data-v1-active] .v1-a514-recent-line span {display:block;}
+html[data-v1-active] .v1-a514-config-layout {display:block;width:100%;max-width:730px;margin:12px auto;min-width:0;}
+html[data-v1-active] .v1-a514-config-layout > .v1-learning-config {width:100%;max-width:none;margin:0;min-width:0;}
+html[data-v1-active] .v1-a514-config-layout .v1-a514-config-back {width:auto;min-height:34px;padding:6px 12px;}
+html[data-v1-active] .v1-a514-config-layout .v1-a514-config-heading {margin:15px 0;font-size:21px;font-weight:620;}
+html[data-v1-active] .v1-a514-config-layout .v1-learning-section-head:not(:first-child) {padding-top:13px;border-top:1px solid var(--v1-border);}
+html[data-v1-active] .v1-a514-config-layout .v1-a514-config-actions {display:flex;justify-content:flex-end;margin-top:13px;}
+html[data-v1-active] .v1-a514-config-layout .v1-learning-start {width:auto;min-width:104px;margin:0;}
+html[data-v1-active] .v1-a514-config-layout .v1-a514-learning-preferences {margin-top:12px;}
+@media(max-width:680px) {
+  html[data-v1-active] :is(.v1-a514-learning-goal,.v1-a514-mode-entries) {grid-template-columns:1fr;gap:10px;}
+  html[data-v1-active] :is(.v1-a514-learning-goal,.v1-a514-learning-recent) {padding:13px;}
+  html[data-v1-active] .v1-a514-learning-number {font-size:30px;}
+  html[data-v1-active] .v1-a514-mode-entry {padding:10px;}
+  html[data-v1-active] .v1-a514-config-layout {margin:0 auto;}
+}
