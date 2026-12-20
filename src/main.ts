@@ -1,6 +1,9 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
+import {
+  makeInstaller, ElButton, ElCheckbox, ElDialog, ElDrawer, ElDropdown,
+  ElIcon, ElInput, ElInputNumber, ElPagination, ElPopover, ElRadio, ElSelect, ElSwitch, ElTooltip, ElMessage, ElMessageBox,
+} from 'element-plus'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
@@ -80,6 +83,12 @@ window.addEventListener('storage', (event) => {
 })
 if (import.meta.env.DEV) installV1TestBridge(pinia)
 app.use(router)
-app.use(ElementPlus, { locale: zhCn })
+// Dropdown, Select and Radio install their child components.
+const controls = makeInstaller([
+  ElButton, ElCheckbox, ElDialog, ElDrawer, ElDropdown, ElIcon, ElInput,
+  ElInputNumber, ElPagination, ElPopover, ElRadio,
+  ElSelect, ElSwitch, ElTooltip, ElMessage, ElMessageBox,
+])
+app.use(controls, { locale: zhCn })
 
 app.mount('#app')

@@ -137,7 +137,7 @@ record('D6：非 owner 不能结束会话，owner 结束实际返回 true', owne
 const goalDate = await evaluate(`(async () => {
   const b = window.__VM_V1_TEST__
   b.learning.resetAll()
-  b.learning.setTestClock('2026-12-11T04:00:00.000Z')
+  b.learning.setTestClock(null)
   const word = b.library.activeWords.find((item) => b.library.activeDefinitions(item).length > 0)
   const notebook = b.library.createNotebook({ name: 'D6 目标', description: '', color: '#DBEAFE', icon: 'Collection' })
   b.library.addWordToNotebook(word.id, notebook.id)
@@ -158,7 +158,7 @@ const goalDate = await evaluate(`(async () => {
   const restored = { ...b.learning.goalProgress }
   return { before, after, restored, override: b.learning.stored.clockOverrideMs, events: b.learning.stored.events.length }
 })()`)
-record('D6：正常 Date 路径跨午夜刷新目标且历史日不重算', goalDate.before.actual === 1 && goalDate.after.actual === 0 && goalDate.restored.actual === 1 && goalDate.override === null && goalDate.events === 1, JSON.stringify(goalDate))
+record('D6：正常 Date 路径跨午夜刷新目标且历史日不重算', goalDate.before.day !== goalDate.after.day && goalDate.before.day === goalDate.restored.day && goalDate.before.actual === 1 && goalDate.after.actual === 0 && goalDate.restored.actual === 1 && goalDate.override === null && goalDate.events === 1, JSON.stringify(goalDate))
 
 // 2. 账户创建、三渠道同一 ID、密码与安全
 const accountA = await evaluate(`(async () => {

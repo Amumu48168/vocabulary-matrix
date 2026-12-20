@@ -376,7 +376,17 @@ let downloadedContent = ''
 if (downloadedCsv) downloadedContent = await readFile(resolve(DOWNLOAD_DIR, downloadedCsv), 'utf8')
 record('D6：导出页面生成并下载真实 CSV 文件', exportReady && Boolean(downloadedCsv) && downloadedContent.includes('d6uiword'), JSON.stringify({ downloadedFiles, content: downloadedContent.slice(0, 80) }))
 const exportTaskId = await evaluate("window.__VM_V1_TEST__.taskCenter.dataTasks.find((item) => item.kind === 'export')?.id ?? ''")
-await evaluate("window.__VM_V1_TEST__.taskCenter.setTestClock('2026-12-13T02:00:00.000Z')")
+const expiryCheck = await evaluate(`(() => {
+  const center = window.__VM_V1_TEST__.taskCenter
+  const task = center.dataTasks.find(item => item.id === ${JSON.stringify(exportTaskId)})
+  const expiry = Date.parse(task.expiresAt)
+  center.setTestClock(new Date(expiry - 1).toISOString())
+  const before = center.downloadExport(task.id).status
+  center.setTestClock(new Date(expiry).toISOString())
+  return { before, retention: expiry - Date.parse(task.endedAt) }
+})()`)
+record('D6：导出保留24小时且截止前1ms仍可下载',
+  expiryCheck.before === 'success' && expiryCheck.retention === 86400000, JSON.stringify(expiryCheck))
 const expiredDownload = await evaluate(`window.__VM_V1_TEST__.taskCenter.downloadExport(${JSON.stringify(exportTaskId)})`)
 await evaluate('window.__VM_V1_TEST__.taskCenter.setAutoAdvance(false)')
 await clickText('下载真实生成文件')

@@ -387,7 +387,7 @@ export const useV1TaskCenterStore = defineStore('v1-task-center', () => {
     task.stage = '导出文件已生成'
     task.progress = 100
     task.endedAt = nowIso()
-    task.expiresAt = new Date(nowMs() + 24 * 60 * 60 * 1000).toISOString()
+    task.expiresAt = new Date(Date.parse(task.endedAt) + 24 * 60 * 60 * 1000).toISOString()
     task.unread = true
     task.reason = `范围：${range} · 格式：${format.toUpperCase()} · 文件保留 24 小时`
   }

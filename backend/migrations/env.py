@@ -1,0 +1,11 @@
+from alembic import context
+from app.db import Base, engine_for
+
+engine = engine_for(migration=True)
+try:
+    with engine.connect() as conn:
+        context.configure(connection=conn, target_metadata=Base.metadata, compare_type=True)
+        with context.begin_transaction():
+            context.run_migrations()
+finally:
+    engine.dispose()
