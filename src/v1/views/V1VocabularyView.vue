@@ -20,6 +20,7 @@
         <span class="v1-sr-only">搜索词汇</span>
         <input v-model="query" type="search" placeholder="搜索词汇、释义或单词本" autocomplete="off" />
       </label>
+      <span class="studio-filter-label"><el-icon><Filter /></el-icon>筛选</span>
       <label class="v1-select-control">
         <span class="v1-sr-only">词性筛选</span>
         <select v-model="partOfSpeech">
@@ -100,6 +101,7 @@
       <div v-else ref="tablePanel" class="v1-table-panel">
         <V1VocabularyTable
           :rows="rows"
+          :current-id="drawerOpen ? activeWordId : undefined"
           :selected-ids="selectedIds"
           @open="openDrawer"
           @toggle="toggleRow"
@@ -111,6 +113,7 @@
           </div>
         </V1VocabularyTable>
         <footer class="v1-table-foot">
+          <span class="studio-shortcuts"><kbd>↑</kbd><kbd>↓</kbd> 浏览　<kbd>Enter</kbd> 详情　<kbd>Esc</kbd> 返回</span>
           <span>已显示 {{ rows.length }} / {{ total }} 个词汇。</span>
           <button v-if="hasMore" type="button" class="v1-button v1-button--secondary v1-load-more" @click="loadMore">加载更多</button>
           <button type="button" class="v1-text-button v1-back-top" @click="scrollToTop">回到顶部 ↑</button>
@@ -188,6 +191,16 @@
         </button>
       </template>
     </el-dialog>
+    <Teleport v-if="railReady" to="#studio-book-rail">
+    <section v-if="store.activeNotebooks.length" class="studio-books">
+      <h2>按单词本筛选</h2>
+      <button type="button" v-for="book in store.activeNotebooks" :key="book.id"
+        :aria-pressed="notebookFilter === book.id" :title="book.name"
+        @click="notebookFilter = notebookFilter === book.id ? 'all' : book.id">
+        <i aria-hidden="true"></i><span>{{ book.name }}</span>
+      </button>
+    </section>
+    </Teleport>
   </section>
 </template>
 
@@ -195,7 +208,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Plus, Search } from '@element-plus/icons-vue'
+import { Plus, Search, Filter } from '@element-plus/icons-vue'
 import { V1_PROFICIENCY_META } from '@/v1/proficiency'
 import { V1_PART_OF_SPEECH_OPTIONS } from '@/v1/data/vocabulary.mock'
 import { useV1LibraryStore } from '@/v1/stores/library'
@@ -557,7 +570,9 @@ function applyRouteFilters(): void {
   notebookFilter.value = notebook && store.getNotebook(notebook) ? notebook : 'all'
 }
 
+const railReady = ref(false)
 onMounted(async () => {
+  railReady.value = true
   chrome.configure({
     title: '个人词库',
     subtitle: `${sourceTotal.value} 个词汇`,

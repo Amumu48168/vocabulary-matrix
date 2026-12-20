@@ -47,6 +47,11 @@
       </div>
     </header>
 
+    <div v-if="doc.pages.length > 1" class="studio-pages" aria-label="页面导航">
+      <button v-for="page in doc.pages" :key="page.index" type="button"
+        :title="page.label" :aria-label="page.label" :aria-current="currentPage === page.index ? 'page' : undefined"
+        @click="jumpToPage(page.index)"></button>
+    </div>
     <div v-if="sourceMode" class="v1-reader-banner">
       词汇来源定位 · 不覆盖正常阅读进度
       <button type="button" class="v1-text-button" @click="switchToNormalReading">切换为正常阅读</button>
@@ -78,7 +83,7 @@
         </div>
         <div v-if="leftTab === 'outline'" class="v1-reader-left-content">
           <div v-for="entry in doc.outline" :key="`${entry.title}-${entry.pageIndex}`" class="v1-reader-outline-entry">
-            <button type="button" @click="jumpToPage(entry.pageIndex)">
+            <button type="button" :aria-current="entry.pageIndex === currentPage ? 'page' : undefined" @click="jumpToPage(entry.pageIndex)">
               <strong>{{ entry.title }}</strong><span>P{{ entry.pageIndex + 1 }}</span>
             </button>
             <button
@@ -160,6 +165,7 @@
         v-if="candidateOpen && !focusMode"
         :document-id="doc.id"
         :readonly="readonly"
+        :active-occurrence="selectedOccurrenceId"
         class="v1-reader-candidates"
         @focus-occurrence="focusOccurrence"
       />
@@ -357,6 +363,7 @@ function pageSegments(page: V1DocumentPage): ReadSegment[] {
 function selectOccurrence(candidateId?: string, occurrenceId?: string): void {
   if (!candidateId || !occurrenceId) return
   selectedOccurrenceId.value = occurrenceId
+  if (!focusMode.value && window.innerWidth >= 900) candidateOpen.value = true
   pageInput.value = currentPage.value + 1
 }
 
@@ -365,6 +372,7 @@ function focusOccurrence(candidateId: string, occurrenceId: string): void {
   const occurrence = candidate?.occurrences.find((item) => item.id === occurrenceId)
   if (!occurrence) return
   selectedOccurrenceId.value = occurrenceId
+  if (window.innerWidth < 900) candidateOpen.value = false
   jumpToOffset(occurrence.pageIndex, occurrence.startOffset)
 }
 
@@ -412,11 +420,20 @@ let initialScrollSettled = false
 function onScroll(): void {
   const container = readerScroll.value
   if (!container || !doc.value || !initialScrollSettled) return
+  syncPage(container)
+  if (!readonly.value && !sourceMode.value && (!homeEntry.value || homeUserActive.value)) {
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = setTimeout(() => saveProgress(), 400)
+  }
+}
+
+function syncPage(container: HTMLElement): void {
+  const top = container.getBoundingClientRect().top
   const children = [...container.querySelectorAll<HTMLElement>('.v1-read-page')]
   let nearest = 0
   let best = Number.POSITIVE_INFINITY
   for (const child of children) {
-    const distance = Math.abs(child.offsetTop - container.scrollTop)
+    const distance = Math.abs(child.getBoundingClientRect().top - top)
     if (distance < best) {
       best = distance
       nearest = Number(child.dataset.pageIndex ?? 0)
@@ -426,10 +443,7 @@ function onScroll(): void {
     currentPage.value = nearest
     pageInput.value = nearest + 1
   }
-  if (!readonly.value && !sourceMode.value && (!homeEntry.value || homeUserActive.value)) {
-    if (saveTimer) clearTimeout(saveTimer)
-    saveTimer = setTimeout(() => saveProgress(), 400)
-  }
+
 }
 
 function markHomeUserActive(): void {
@@ -697,7 +711,10 @@ onMounted(() => {
       jumpToOffset(currentPage.value, sourceOffset)
     } else if (!sourceMode.value && !readonly.value && !homeEntry.value && currentDoc.readingPosition.scrollTop > 0) {
       // 普通文档库入口：直接恢复真实滚动位置，避免平滑滚动与首屏 onScroll 竞态把页码重置。
-      if (readerScroll.value) readerScroll.value.scrollTop = currentDoc.readingPosition.scrollTop
+      if (readerScroll.value) {
+        readerScroll.value.scrollTop = currentDoc.readingPosition.scrollTop
+        syncPage(readerScroll.value)
+      }
     } else {
       const page = readerScroll.value?.querySelector(`[data-page-index="${currentPage.value}"]`) as HTMLElement | null
       if (page) page.scrollIntoView({ block: 'start' })

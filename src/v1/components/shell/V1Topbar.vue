@@ -29,6 +29,10 @@
       <button v-if="chrome.primaryVisible" type="button" class="v1-button v1-button--primary v1-topbar-primary" @click="runPrimary">
         <span aria-hidden="true">＋</span>{{ chrome.primaryLabel }}
       </button>
+      <button type="button" class="studio-theme" :aria-label="prefs.resolvedTheme === 'dark' ? '切换浅色' : '切换深色'"
+        @click="prefs.setTheme(prefs.resolvedTheme === 'dark' ? 'light' : 'dark')">
+        <el-icon><Sunny v-if="prefs.resolvedTheme === 'dark'" /><Moon v-else /></el-icon>
+      </button>
       <button type="button" class="v1-task-entry" aria-label="打开任务中心" @click="$emit('tasks')">
         <span>任务 {{ summary.running }}</span>
         <span v-if="summary.unread" class="v1-task-unread-dot" :title="`${summary.unread} 条未读`">{{ summary.unread }}</span>
@@ -50,7 +54,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Bell, Menu, Search } from '@element-plus/icons-vue'
+import { useV1Preferences } from '@/v1/stores/preferences'
+import { Moon, Sunny, Menu } from '@element-plus/icons-vue'
 import { useV1TaskCenterStore } from '@/v1/tasks/store'
 import { useV1AccountStore } from '@/v1/account/store'
 import { useV1ChromeStore } from '@/v1/stores/chrome'
@@ -60,6 +65,7 @@ defineEmits<{ menu: []; tasks: [] }>()
 const route = useRoute()
 const router = useRouter()
 const taskCenter = useV1TaskCenterStore()
+const prefs = useV1Preferences()
 const account = useV1AccountStore()
 const chrome = useV1ChromeStore()
 const searchInput = ref<HTMLInputElement | null>(null)

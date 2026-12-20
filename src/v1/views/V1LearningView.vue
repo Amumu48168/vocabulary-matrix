@@ -54,6 +54,7 @@
       </section>
       <div class="v1-a514-mode-entries">
         <button v-for="item in modes" :key="item.value" type="button" class="v1-a514-mode-entry" @click="openConfig(item.value)">
+          <el-icon class="studio-mode-icon"><Reading v-if="item.value === 'new'" /><Refresh v-else-if="item.value === 'due'" /><Collection v-else /></el-icon>
           <strong>{{ item.label }}</strong>
           <span>{{ item.description }}</span>
           <span>{{ learning.availableCount(item.value, null) }} 个可用</span>
@@ -186,6 +187,7 @@
 </template>
 
 <script setup lang="ts">
+import { Reading, Refresh, Collection } from '@element-plus/icons-vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'

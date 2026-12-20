@@ -18,6 +18,7 @@ import './styles/index.css'
 import './v1/styles/index.css'
 import './v1/styles/ux-a5.css'
 import './v1/styles/a514-visual-parity.css'
+import './v1/styles/studio.css'
 
 initTheme()
 

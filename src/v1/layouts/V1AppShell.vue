@@ -1,8 +1,9 @@
 <template>
-  <div class="v1-root" :class="{ 'is-sidebar-collapsed': prefs.sidebarCollapsed }">
+  <div class="v1-root studio" :data-space="space" :class="{ 'is-sidebar-collapsed': collapsed }">
     <V1Sidebar
       class="v1-sidebar-desktop"
-      :collapsed="prefs.sidebarCollapsed"
+      :collapsed="collapsed"
+      @toggle="compact ? expanded = !expanded : prefs.toggleSidebar()"
       @navigate="mobileNavOpen = false"
     />
 
@@ -28,7 +29,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useV1Preferences } from '@/v1/stores/preferences'
 import { useV1ChromeStore } from '@/v1/stores/chrome'
@@ -38,6 +39,12 @@ import V1TaskDrawer from '@/v1/components/shell/V1TaskDrawer.vue'
 
 const prefs = useV1Preferences()
 const route = useRoute()
+const space = computed(() => route.path.endsWith('/reader') ? 'reader'
+  : route.path.includes('/learning/session/') ? 'study' : 'desk')
+const compact = computed(() => space.value !== 'desk')
+const expanded = ref(false)
+const collapsed = computed(() => compact.value ? !expanded.value : prefs.sidebarCollapsed)
+watch(space, () => { expanded.value = false })
 const chrome = useV1ChromeStore()
 const mobileNavOpen = ref(false)
 const taskDrawerOpen = ref(false)
