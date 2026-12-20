@@ -62,7 +62,7 @@ def configure(port, password, tickets=None):
                 admin.execute("GRANT SELECT ON alembic_version,worker_heartbeat TO lab_api")
                 admin.execute("GRANT USAGE ON SCHEMA lab TO lab_api")
                 admin.execute("GRANT SELECT ON ALL TABLES IN SCHEMA lab TO lab_api")
-                admin.execute("GRANT UPDATE ON lab.actor,lab.session,lab.word,lab.study TO lab_api")
+                admin.execute("GRANT UPDATE ON lab.book,lab.actor,lab.session,lab.word,lab.study TO lab_api")
                 admin.execute("GRANT INSERT ON lab.session,lab.word,lab.book,lab.membership,lab.study,lab.receipt,lab.event TO lab_api")
                 admin.execute("GRANT DELETE ON lab.membership TO lab_api")
                 for alias,ticket in tickets.items():
@@ -81,13 +81,13 @@ def configure(port, password, tickets=None):
     return url("reader"), url("worker"), url("lab_api")
 
 
-def serve(api, worker, port, stop_file, lab=False):
+def serve(api, worker, port, stop_file, lab=False, a514=False):
     children = []
     try:
         for url, args in [(worker, ["app.worker"]), (api, ["uvicorn", "app.main:create_app",
                            "--factory","--host","127.0.0.1","--port",str(port)])]:
             children.append(sp.Popen([sys.executable,"-m",*args], cwd=ROOT,
-                                     env=dict(clean_env(), VM_DATABASE_URL=url, **({"VM_LAB_PORT":str(port)} if lab and url==api else {}))))
+                                     env=dict(clean_env(), VM_DATABASE_URL=url, **({"VM_LAB_PORT":str(port),"VM_A514":"1" if a514 else "0"} if lab and url==api else {}))))
         while all(c.poll() is None for c in children):
             if stop_file and stop_file.is_file():
                 return
@@ -108,6 +108,7 @@ def main():
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--port", type=int, default=15876)
     parser.add_argument("--stop-file", type=Path, help="Stop the local lab when this file appears")
+    parser.add_argument("--a514", action="store_true", help="Use the original UI with --lab")
     parser.add_argument("--lab", type=Path, help="Create local one-time invitations in a new directory")
     args = parser.parse_args()
     if args.stop_file and args.stop_file.exists():
@@ -142,7 +143,7 @@ def main():
                     (args.lab / (alias+".html")).write_text(
                         f'<meta name="referrer" content="no-referrer"><a href="{link}">Open local lab {alias}</a>',"utf8")
             if args.serve:
-                serve(lab_api if args.lab else api,worker,args.port,args.stop_file,bool(args.lab))
+                serve(lab_api if args.lab else api,worker,args.port,args.stop_file,bool(args.lab),args.a514)
             else:
                 run(sys.executable, "-m", "pytest", "-q", "tests",
                     env=dict(env,VM_TEST_API=api,VM_TEST_WORKER=worker,VM_TEST_LAB=lab_api,VM_TEST_A=tickets["A"],VM_TEST_B=tickets["B"]))

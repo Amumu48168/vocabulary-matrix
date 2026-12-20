@@ -69,6 +69,13 @@ def test_accounts(monkeypatch):
             await send(a,"unlink",book=book,word=word)
             await send(a,"start",409,book=book)
             await send(a,"link",book=book,word=word)
+            await send(a,"word",422,term="blank")
+            await send(a,"word",term="blank",empty_confirmed=True)
+            await send(a,"editBook",book=book,name="Edited",description="Synthetic")
+            await send(a,"prefs",goal=14,quantity=10)
+            assert (await state(a))["books"][0]["description"]=="Synthetic"
+            assert (await state(a))["preferences"]["dailyGoal"]==14
+            assert not (await state(b))["preferences"]
             await send(a,"start",book=book)
             card=(await state(a))["card"]
             args=dict(study=card["id"],word=word,version=card["version"])
@@ -78,9 +85,12 @@ def test_accounts(monkeypatch):
             r1,r2=await asyncio.gather(send(a,"know",**args),send(a,"know",**args))
             assert r1==r2 and r1["finished"]
             await send(a,"unknown",409,**args)
-            assert (await state(a))["events"]==1 and (await state(a))["words"][0]["score"]==10
+            assert (await state(a))["events"]==1 and (await state(a))["words"][-1]["score"]==10
             assert (await state(b))["events"]==0
+            assert not (await state(b))["studies"]
+            assert (await state(a))["feedback"][0]["snapshot"]["stageAfter"]==0
             await send(a,"start")
+            assert (await state(a))["card"]["total"]==1
             card=(await state(a))["card"]
             await send(a,"skip",study=card["id"],word=word,version=1)
             assert (await state(a))["card"]["review"]
@@ -106,7 +116,7 @@ def test_accounts(monkeypatch):
                 await send(second,"reveal",**fields)
                 fields["version"]=3
                 await send(second,"unknown",**fields)
-                assert (await state(a))["words"][0]["score"]==0
+                assert (await state(a))["words"][-1]["score"]==0
                 await send(second,"start",409,mode="due")
             assert (await a.post("/lab/logout",json={})).status_code==200
             assert (await a.get("/lab/state")).status_code==401

@@ -29,3 +29,26 @@ Windows x64 可使用 tools/pg 中锁定的二进制包，进入该目录执行 
 建议先将 --lab 参数路径存为变量以方便打开 A.html 或 B.html。邀请只用一次，启用后从 http://127.0.0.1:15881/ 登录。只允许合成数据，密码仅供本轮临时测试，禁止复用真实密码。请勿共享邀请或同时运行多个联调实例。关闭进程后该次库清空。此入口独立于正式应用，未接入外部身份、删除恢复或真实邮件。不要对外开放。
 
 浏览器回归只对专门创建的空测试库运行，会消费两个邀请。Windows Chrome 和 Node 24 环境下，设置 OUT 为邀请目录的父目录，执行 `node ../lab-ui/runner2.mjs 邀请目录名 端口号`。测试将使用临时配置和合成密码，截图输出至 OUT/screens。请勿对体验账户运行。
+
+## A5.14 本机联调
+
+原版组件直接读取服务端数据。此入口只服务合成账户，数据库随临时集群退出清空。默认 API 无联调路由，V0.9 和原型入口仍保留。
+
+在仓库根目录安装锁定的前端依赖后使用 PowerShell 执行以下命令。Python 和 PostgreSQL 目录沿用本文准备步骤。
+
+```powershell
+Push-Location a514-ui
+node ../node_modules/vite/bin/vite.js build --mode a514
+Pop-Location
+$invites = Join-Path $env:TEMP ("vm-a514-" + [guid]::NewGuid())
+Write-Output $invites
+Push-Location backend
+.\.venv\Scripts\python.exe tools/local_pg.py --bin $bin --serve --port 15886 --lab $invites --a514
+Pop-Location
+```
+
+通过上述目录的 A.html 或 B.html 一次性启用账户，后续从 http://127.0.0.1:15886/ 登录。仅使用临时测试密码。头像用于退出。不要把邀请、服务日志、账户或数据库放入仓库。
+
+可用范围包括词库手动录入、多条释义及词性、明确确认的空词、单词本及关联、学习配置、服务端固定队列、反馈、跳过、历史和统计。未接入的写操作会拒绝执行。日期按 Asia/Shanghai 保存，时长、外部身份、音频、正式词典和真实注销恢复未放行。临时身份仅允许 A、B，不可用于真实用户。
+
+端到端测试必须另建全新临时库，会消耗两份邀请。在另一个终端从仓库根目录设置 OUT 为邀请目录的父目录后运行 `node a514-ui/runner.mjs 邀请目录名 端口`。需要 Windows、已安装的 Chrome 和 Node 24，截图在 OUT/screens。

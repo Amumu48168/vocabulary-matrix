@@ -115,6 +115,8 @@
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -158,6 +160,7 @@ const notebook = computed(() => {
   return value && !value.deletedAt ? value : undefined
 })
 function recordVisit(): void {
+  if (server && notebook.value) { void server.command('visit', {book: notebook.value.id}); return }
   if (notebook.value) store.visitNotebook(notebook.value.id)
 }
 
@@ -232,8 +235,15 @@ function openAddDialog(): void {
   addDialogOpen.value = true
 }
 
-function addWordToNotebook(wordId: string): void {
+async function addWordToNotebook(wordId: string): Promise<void> {
   if (!notebook.value) return
+  if (server) {
+    if (await server.command('link', {book: notebook.value.id, word: wordId})) {
+      addDialogOpen.value = false
+      ElMessage.success('已添加关联')
+    }
+    return
+  }
   const result = store.addWordToNotebook(wordId, notebook.value.id)
   if (result.result === 'duplicate') {
     ElMessage.info('该词汇已经在这个单词本中')
@@ -269,6 +279,10 @@ async function removeLink(wordId: string): Promise<void> {
       cancelButtonText: '取消',
     })
   } catch {
+    return
+  }
+  if (server) {
+    if (await server.command('unlink', {book: notebook.value.id, word: wordId})) ElMessage.success('关联已移除')
     return
   }
   store.removeWordFromNotebook(wordId, notebook.value.id)

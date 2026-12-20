@@ -29,25 +29,27 @@
       <button v-if="chrome.primaryVisible" type="button" class="v1-button v1-button--primary v1-topbar-primary" @click="runPrimary">
         <span aria-hidden="true">＋</span>{{ chrome.primaryLabel }}
       </button>
-      <button type="button" class="v1-task-entry" aria-label="打开任务中心" @click="$emit('tasks')">
+      <button type="button" class="v1-task-entry" :disabled="!!server" aria-label="打开任务中心" @click="$emit('tasks')">
         <span>任务 {{ summary.running }}</span>
         <span v-if="summary.unread" class="v1-task-unread-dot" :title="`${summary.unread} 条未读`">{{ summary.unread }}</span>
       </button>
       <button
         type="button"
         class="v1-avatar"
-        :title="account.currentAccount ? `${account.currentAccount.nickname} · 个人账户` : '个人账户'"
-        aria-label="打开个人账户设置"
+        :title="server ? '退出账户 ' + server.alias : account.currentAccount ? `${account.currentAccount.nickname} · 个人账户` : '个人账户'"
+        :aria-label="server ? '退出账户' : '打开个人账户设置'"
         @click="openAccount"
       >
         <img v-if="account.currentAccount?.avatarDataUrl" :src="account.currentAccount.avatarDataUrl" alt="" />
-        <span v-else>{{ avatarText }}</span>
+        <span v-else>{{ server?.alias || avatarText }}</span>
       </button>
     </div>
   </header>
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Bell, Menu, Search } from '@element-plus/icons-vue'
@@ -83,6 +85,7 @@ function goBack(): void {
 }
 
 function openAccount(): void {
+  if (server) { void server.logout(); return }
   void router.push({ path: '/v1/settings', query: { category: 'account' } })
 }
 

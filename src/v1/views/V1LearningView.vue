@@ -19,7 +19,7 @@
 
     <article v-if="activeSession" class="v1-active-session-card">
       <div>
-        <div class="v1-page-kicker">进行中的模拟会话</div>
+        <div class="v1-page-kicker">{{ server ? '进行中的会话' : '进行中的模拟会话' }}</div>
         <h2>{{ modeLabel(activeSession.mode) }} · {{ activeSession.notebookNameSnapshot || '全部个人词库' }}</h2>
         <p>
           队列 {{ activeSession.queue.length }} 个词汇 · 已反馈 {{ Object.keys(activeSession.results).length }} 个 ·
@@ -168,7 +168,7 @@
             </select>
           </label>
           <label class="v1-inline-check">
-            <input v-model="autoPlay" type="checkbox" @change="saveAutoPlay" />
+            <input v-model="autoPlay" :disabled="!!server" type="checkbox" @change="saveAutoPlay" />
             自动播放发音（模拟）
           </label>
           <p class="v1-mock-note">美式英语 · 正常速度 1.0x；无真实音频服务，不伪造播放成功。</p>
@@ -186,6 +186,8 @@
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -295,6 +297,11 @@ function hydrateSettings(): void {
 }
 
 function saveGoal(): void {
+  if (server) {
+    void server.command('prefs',{goal:goalCount.value,enabled:goalEnabled.value,quantity:defaultQuantity.value})
+      .then(ok=>{if(!ok)hydrateSettings()})
+    return
+  }
   learning.updatePreferences({
     dailyGoalEnabled: goalEnabled.value,
     dailyGoal: Math.max(1, Math.floor(Number(goalCount.value) || 20)),
@@ -303,6 +310,7 @@ function saveGoal(): void {
 }
 
 function saveDefaultQuantity(): void {
+  if (server) { saveGoal(); return }
   learning.updatePreferences({ defaultQuantity: defaultQuantity.value })
 }
 
@@ -310,7 +318,7 @@ function saveAutoPlay(): void {
   learning.updatePreferences({ autoPlay: autoPlay.value })
 }
 
-function start(): void {
+async function start(): Promise<void> {
   startError.value = ''
   if (scope.value === 'notebook' && !notebookId.value) {
     startError.value = '请选择一个有效单词本'
@@ -322,6 +330,14 @@ function start(): void {
       startError.value = '指定单词本已失效或已删除'
       return
     }
+  }
+  if (server) {
+    const quantity = quantityValue.value === 'all' ? availableForSelection.value : quantityValue.value
+    if (await server.command('start', {mode:mode.value,book:scopeNotebook(),quantity})) {
+      const started = learning.activeSession
+      if (started) void router.push('/v1/learning/session/' + started.id)
+    } else startError.value = '未能开始，请核对范围或刷新'
+    return
   }
   const result = learning.startSession({
     mode: mode.value,
@@ -355,6 +371,7 @@ async function endActive(): Promise<void> {
   } catch {
     return
   }
+  if (server) { if (await server.study('end', sessionId)) openConfig(); return }
   if (!learning.endSession(sessionId, 'ended-by-user')) {
     ElMessage.warning('未结束：会话已变化或当前设备无操作权限')
     return

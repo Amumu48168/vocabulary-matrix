@@ -1,0 +1,139 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+
+const BASE_URL = process.env.BASE_URL ?? 'http://127.0.0.1:5173'
+const CDP_URL = process.env.CDP_URL ?? 'http://127.0.0.1:9222'
+const OUT_DIR = process.env.OUT+'/screens'
+await mkdir(OUT_DIR, { recursive: true })
+
+const targets = await (await fetch(`${CDP_URL}/json/list`)).json()
+const page = targets.find((target) => target.type === 'page')
+if (!page) throw new Error('没有找到 Chrome page target')
+const ws = new WebSocket(page.webSocketDebuggerUrl)
+let id = 0
+const pending = new Map()
+ws.onmessage = (event) => {
+  const message = JSON.parse(event.data)
+  if (!message.id) return
+  const callback = pending.get(message.id)
+  if (!callback) return
+  pending.delete(message.id)
+  if (message.error) callback.reject(new Error(message.error.message))
+  else callback.resolve(message.result)
+}
+await new Promise((resolve, reject) => {
+  ws.onopen = resolve
+  ws.onerror = () => reject(new Error('CDP 连接失败'))
+})
+function send(method, params = {}) {
+  const requestId = ++id
+  return new Promise((resolve, reject) => {
+    pending.set(requestId, { resolve, reject })
+    ws.send(JSON.stringify({ id: requestId, method, params }))
+  })
+}
+async function evaluate(expression) {
+  const response = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+  if (response.exceptionDetails) throw new Error(response.exceptionDetails.exception?.description ?? response.exceptionDetails.text)
+  return response.result.value
+}
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+import {readFile} from 'node:fs/promises'
+import {randomUUID} from 'node:crypto'
+const pw=randomUUID()
+const errors=[]
+ws.addEventListener('message',e=>{
+  const v=JSON.parse(e.data)
+  if(v.method==='Runtime.exceptionThrown')errors.push(v.params.exceptionDetails.exception?.description?.split('\n')[0].slice(0,100))
+  if(v.method==='Network.responseReceived'&&v.params.response.status>=400)errors.push([new URL(v.params.response.url).pathname,v.params.response.status])
+})
+const exists=s=>'!!document.querySelector('+JSON.stringify(s)+')'
+const has=t=>'document.body.innerText.includes('+JSON.stringify(t)+')'
+async function check(expr,label){
+ for(let i=0;i<65;i++){await sleep(100);if(await evaluate(expr)){console.log('PASS '+label);return}}
+ console.log(errors.slice(-8),await evaluate("document.body.innerText.slice(-220)"))
+ throw Error(label)
+}
+const click=async s=>{await check(exists(s),s);await evaluate('document.querySelector('+JSON.stringify(s)+').click()');await sleep(400)}
+async function input(s,v){
+ await evaluate('(()=>{const n=document.querySelector('+JSON.stringify(s)+');n.value='+JSON.stringify(v)+';n.dispatchEvent(new Event(n.tagName==="SELECT"?"change":"input",{bubbles:true}))})()')
+}
+const screen=async name=>writeFile(OUT_DIR+'/'+name+'.png',Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'))
+async function access(alias){
+ const html=await readFile(process.env.OUT+'/'+process.argv[2]+'/'+alias+'.html','utf8')
+ await send('Page.navigate',{url:html.match(/href="([^"]+)"/)[1]})
+ await check(has('启用测试账户')+'&&location.hash===""','invitation '+alias)
+ await input('.v1-auth-card input',pw)
+ await click('.v1-auth-card button')
+ await check(exists('.v1-vocabulary')+'&&'+exists('.v1-avatar[title$="'+alias+'"]'),'signed in '+alias)
+}
+try{
+await send('Page.enable');await send('Runtime.enable');await send('Network.enable')
+await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false})
+await access('A')
+await check("document.querySelector('.v1-sidebar').getBoundingClientRect().width===186",'A514 shell')
+await click('.v1-sidebar a[href="/v1/notebooks"]')
+await check(exists('.v1-topbar-primary')+'&&'+has('新建单词本'),'notebook list')
+await click('.v1-topbar-primary')
+await check(exists('input[placeholder*="雅思"]'),'create dialog')
+await input('input[placeholder*="雅思"]','Astronomy')
+await click('.el-dialog__footer .v1-button--primary')
+await check(has('Astronomy'),'notebook persisted')
+await click('.v1-sidebar a[href="/v1/vocabulary"]')
+await check(has('添加词汇'),'library')
+await click('.v1-topbar-primary')
+await check(exists('input[placeholder="英文原拼写"]'),'entry')
+await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true})
+await sleep(500)
+await check('document.activeElement.placeholder==="英文原拼写"','entry keyboard focus')
+await check("document.querySelector('.el-dialog__footer .v1-button--primary').getBoundingClientRect().bottom<=844 && document.documentElement.scrollWidth<=390",'390 entry actions')
+await screen('mobile')
+await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false})
+await input('input[placeholder="英文原拼写"]','orbit')
+await input('input[aria-label="第1条释义词性"]','n.')
+await input('input[placeholder="第一条有效释义"]','轨道')
+await click('.v1-definition-inputs > button')
+await input('input[placeholder="补充释义"]','绕行')
+await input('input[aria-label="第2条释义词性"]','v.')
+await input('.el-dialog select',await evaluate('document.querySelector(".el-dialog select option:nth-child(2)").value'))
+await click('.el-dialog__footer .v1-button--primary')
+await check(exists('.v1-library-table tbody tr')+'&&'+has('轨道；绕行'),'multiple meanings')
+await send('Page.reload');await sleep(1000)
+await check(exists('.v1-library-table tbody tr')+'&&'+has('轨道；绕行'),'restored')
+await check("document.querySelector('.v1-library-table tbody tr').getBoundingClientRect().height===46",'46px')
+await screen('library')
+await click('.v1-sidebar a[href="/v1/notebooks"]')
+await check(has('1 个词汇'),'membership')
+await screen('books')
+await click('.v1-sidebar a[href="/v1/learning"]')
+await click('.v1-a514-mode-entry')
+await click('.v1-learning-start')
+await check(exists('.v1-reveal-button'),'new session')
+await send('Page.reload');await sleep(800)
+await check(exists('.v1-reveal-button'),'session restore')
+await screen('study')
+await click('.v1-reveal-button')
+await check(has('轨道')+'&&'+has('绕行'),'reveal')
+await click('.v1-feedback-actions .v1-button--primary')
+await check(has('已完成')+'&&'+has('有效反馈')+'&&'+has('记录保留在历史'),'grade')
+await click('.v1-sidebar a[href="/v1/learning"]')
+await check(exists('.v1-a514-recent-line')+'&&'+has('1 个反馈'),'historical feedback')
+await click('.v1-sidebar a[href="/v1/vocabulary"]')
+await check(has('10%'),'score persisted')
+await check("!Object.keys(localStorage).some(k=>k.includes('library')||k.includes('learning'))",'no business cache')
+await send('Page.navigate',{url:BASE_URL+'/v1/learning/stats'})
+await sleep(800)
+const chart="(()=>{const h=Array.from(document.querySelectorAll('.v1-trend-bar'),e=>e.getBoundingClientRect().height);return h.length===7&&h.slice(0,6).every(x=>x===0)&&h[6]>40})()"
+await check(chart,'6 zero days and one feedback day')
+await screen('stats')
+await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]})
+await sleep(500)
+await check(chart+"&&document.documentElement.dataset.v1Theme==='dark'",'dark chart')
+await screen('stats-dark')
+await click('.v1-avatar')
+await click('.el-message-box__btns .el-button--primary')
+await check(exists('.v1-auth-card'),'logout')
+await access('B')
+await check(has('个人词库还是空的')+'&&!'+has('orbit'),'B isolated')
+await click('.v1-sidebar a[href="/v1/notebooks"]')
+await check(has('还没有单词本')+'&&!'+has('Astronomy'),'B notebooks isolated')
+}finally{ws.close()}

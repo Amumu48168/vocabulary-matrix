@@ -4,14 +4,15 @@
     title="添加词汇"
     width="640px"
     :close-on-click-modal="false"
-    class="v1-dialog"
+    class="v1-dialog v1-add-entry" @opened="firstInput?.focus()"
     @update:model-value="(value: boolean) => $emit('update:modelValue', value)"
   >
-    <p class="v1-dialog-hint">
+    <p v-if="server" class="v1-dialog-hint">手动录入后保存到本机测试库。词典查询尚未接入。</p>
+    <p v-else class="v1-dialog-hint">
       D2 模拟流程：查询、审核、合并或新建都只在本地内存中发生，不会调用真实词典或后端。
     </p>
 
-    <div class="v1-add-query">
+    <div v-if="!server" class="v1-add-query">
       <label class="v1-form-row">
         <span>词汇</span>
         <input v-model="queryTerm" placeholder="输入英文词汇，例如 resilient" @keyup.enter="runLookup" />
@@ -44,7 +45,7 @@
       <div class="v1-form">
         <label class="v1-form-row">
           <span>拼写</span>
-          <input v-model="form.term" placeholder="英文原拼写" />
+          <input ref="firstInput" v-model="form.term" placeholder="英文原拼写" />
         </label>
         <label class="v1-form-row">
           <span>首条释义词性（可选）</span>
@@ -105,13 +106,15 @@
     <template #footer>
       <button type="button" class="v1-button v1-button--ghost" @click="$emit('update:modelValue', false)">取消</button>
       <button v-if="!duplicateWord" type="button" class="v1-button v1-button--primary" :disabled="saving" @click="saveNew">
-        {{ saving ? '模拟保存中…' : '保存（模拟）' }}
+        {{ server ? (saving ? '保存中…' : '保存') : saving ? '模拟保存中…' : '保存（模拟）' }}
       </button>
     </template>
   </el-dialog>
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { reactive, ref, watch } from 'vue'
 import { Close } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -127,6 +130,7 @@ const emit = defineEmits<{
 }>()
 
 const store = useV1LibraryStore()
+const firstInput = ref<HTMLInputElement>()
 const queryTerm = ref('')
 const lookupState = ref<'idle' | 'loading' | 'success' | 'failed'>('idle')
 const duplicateWord = ref<V1Word | null>(null)
@@ -223,7 +227,8 @@ function validate(): boolean {
   return true
 }
 
-function saveNew(): void {
+async function saveNew(): Promise<void> {
+  if (saving.value) return
   if (!validate()) return
   formError.value = ''
   if (simulateVersionConflict.value) {
@@ -234,6 +239,21 @@ function saveNew(): void {
   if (simulateSaveFailure.value) {
     simulateSaveFailure.value = false
     formError.value = '模拟保存失败：输入已保留，可重试'
+    return
+  }
+  if (server) {
+    const definitions = form.definitions.map((text, i) => ({
+      text: text.trim(), pos: form.definitionPartsOfSpeech[i]?.trim() ?? '',
+    })).filter(d => d.text)
+    saving.value = true
+    try {
+      const ok = await server.command('word', {term: form.term, definitions, empty_confirmed: emptyConfirmed.value, book: form.notebookId || null,
+        phrase: form.phrase, example: form.example, note: form.note})
+      if (!ok) { formError.value = '未保存，请核对拼写、重复词与输入长度'; return }
+      emit('saved', store.findActiveByTerm(form.term)?.id ?? '', false)
+      emit('update:modelValue', false)
+      ElMessage.success('已加入个人词库')
+    } finally { saving.value = false }
     return
   }
   const existing = store.findActiveByTerm(form.term)

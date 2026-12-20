@@ -11,7 +11,7 @@
       <div><strong>{{ session.stillSkippedWordIds.length }}</strong><span>仍跳过</span></div>
       <div><strong>{{ endReasonLabel }}</strong><span>结束状态</span></div>
     </div>
-    <p class="v1-mock-note">{{ sessionStatusNote }} 当前原型不连接真实服务。</p>
+    <p class="v1-mock-note">{{ sessionStatusNote }} {{ server ? '' : '当前原型不连接真实服务。' }}</p>
     <div v-if="stillSkippedTerms.length" class="v1-session-still-skipped">
       <strong>仍跳过（不计分/不调度）</strong>
       <span v-for="item in stillSkippedTerms" :key="item.wordId">{{ item.termSnapshot }}</span>
@@ -36,7 +36,7 @@
         <div class="v1-progress-track"><span :style="{ width: `${progressPercent}%` }"></span></div>
         <span>
           剩余 {{ progress.remaining }} · 已跳过 {{ progress.stillSkipped }} · 失效 {{ progress.invalid }} ·
-          {{ progress.phase === 'review-skipped' ? '复习跳过项' : '主队列' }} · 有效时长 {{ durationLabel }}
+          {{ progress.phase === 'review-skipped' ? '复习跳过项' : '主队列' }} · 有效时长 {{ server ? '暂未接入' : durationLabel }}
         </span>
       </div>
       <div class="v1-session-head-actions">
@@ -49,6 +49,7 @@
     </div>
     <div v-if="!isOwner" class="v1-session-error">
       当前设备已被另一设备接管，只读；反馈、翻面、跳过、暂停和结束操作均被拒绝。
+      <button v-if="server" class="v1-text-button" @click="claim">接管学习</button>
     </div>
     <div v-else-if="takeoverMessage" class="v1-session-error">{{ takeoverMessage }}</div>
     <div v-else-if="feedbackError" class="v1-session-error">
@@ -115,7 +116,7 @@
           <button type="button" class="v1-button v1-button--danger-ghost" :disabled="!isOwner || savingFeedback" @click="submit('unknown')">不认识</button>
           <button type="button" class="v1-button v1-button--primary" :disabled="!isOwner || savingFeedback" @click="submit('know')">认识</button>
         </div>
-        <p class="v1-mock-note">认识 +10 分与连续成功；不认识 −15 分并重置 1 天阶段。独立模拟保存，不伪造服务成功。</p>
+        <p class="v1-mock-note">认识 +10 分与连续成功；不认识 −15 分并重置 1 天阶段。{{ server ? '已连接本机测试库。' : '独立模拟保存，不伪造服务成功。' }}</p>
       </div>
     </div>
 
@@ -132,7 +133,7 @@
       <button type="button" class="v1-button v1-button--ghost" :disabled="progress.processed === 0 || Boolean(lostSubmission)" @click="showPrevious">上一张</button>
       <button type="button" class="v1-button v1-button--ghost" :disabled="!isOwner || savingFeedback || Boolean(lostSubmission)" @click="skip">跳过（不计分）</button>
       <label class="v1-inline-check v1-session-autoplay">
-        <input v-model="autoPlay" type="checkbox" :disabled="!isOwner || Boolean(lostSubmission)" @change="saveAutoPlay" />
+        <input v-model="autoPlay" type="checkbox" :disabled="!!server || !isOwner || Boolean(lostSubmission)" @change="saveAutoPlay" />
         自动播放（会话快照 · 模拟）
       </label>
       <details v-if="isDev" class="v1-session-debug">
@@ -153,6 +154,8 @@
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -257,7 +260,22 @@ function touch(): void {
   lastUiActivity = Date.now()
 }
 
+async function claim(): Promise<void> {
+  if (window.confirm('确认接管学习？原设备将只读。')) await remoteStep('takeover')
+}
+
+async function remoteStep(action: string): Promise<void> {
+  if (!server || savingFeedback.value) return
+  savingFeedback.value = true
+  try {
+    const ok = await server.study(action, sessionId.value)
+    feedbackError.value = ok ? '' : '操作未确认，请核对当前卡片'
+    refresh()
+  } finally { savingFeedback.value = false }
+}
+
 function reveal(): void {
+  if (server) { void remoteStep('reveal'); return }
   touch()
   if (lostSubmission.value) {
     feedbackError.value = '响应丢失待确认：请先重试确认原反馈，不能翻面或推进下一卡'
@@ -279,6 +297,7 @@ function stableSubmissionId(result: V1FeedbackResult): string {
 }
 
 function submit(result: V1FeedbackResult): void {
+  if (server) { void remoteStep(result); return }
   touch()
   if (lostSubmission.value && result !== lostSubmission.value.result) {
     feedbackError.value = '响应丢失待确认：请先使用同一提交重试确认'
@@ -339,6 +358,7 @@ function retryLost(): void {
 }
 
 function skip(): void {
+  if (server) { void remoteStep('skip'); return }
   touch()
   if (lostSubmission.value) {
     feedbackError.value = '响应丢失待确认：请先重试确认原反馈，不能跳过或推进下一卡'
@@ -382,6 +402,7 @@ function saveAutoPlay(): void {
 }
 
 function leaveSession(): void {
+  if (server) { if (!savingFeedback.value) void router.push('/v1/learning'); return }
   if (lostSubmission.value) {
     feedbackError.value = '响应丢失待确认：请先重试确认原反馈，不能暂停/离开'
     return
@@ -437,20 +458,21 @@ function startIdleWatch(): void {
 }
 
 function handleVisibility(): void {
+  if (server) return
   if (!session.value || session.value.status !== 'active' || lostSubmission.value) return
   if (document.visibilityState === 'hidden') {
     learning.pauseSession(sessionId.value)
     refreshDuration()
   } else if (isOwner.value) {
     // 恢复时从当前时刻继续，不补算后台时间。
-    learning.resumeSession(sessionId.value)
+    if (!server) learning.resumeSession(sessionId.value)
     lastUiActivity = Date.now()
     refreshDuration()
   }
 }
 
 function handlePageHide(): void {
-  if (session.value?.status === 'active') learning.pauseSession(sessionId.value)
+  if (!server && session.value?.status === 'active') learning.pauseSession(sessionId.value)
 }
 
 onMounted(() => {
@@ -458,11 +480,11 @@ onMounted(() => {
   const active = session.value
   autoPlay.value = active?.autoPlaySnapshot ?? learning.preferences.autoPlay
   if (active && active.status === 'active') {
-    learning.resumeSession(sessionId.value)
+    if (!server) learning.resumeSession(sessionId.value)
     refresh()
   }
   refreshDuration()
-  startIdleWatch()
+  if (!server) startIdleWatch()
   window.addEventListener('keydown', handleKeydown)
   document.addEventListener('visibilitychange', handleVisibility)
   window.addEventListener('pagehide', handlePageHide)
@@ -475,6 +497,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('pagehide', handlePageHide)
   window.removeEventListener('beforeunload', handlePageHide)
   if (idleTimer) clearInterval(idleTimer)
-  if (session.value?.status === 'active') learning.pauseSession(sessionId.value)
+  if (!server && session.value?.status === 'active') learning.pauseSession(sessionId.value)
 })
 </script>

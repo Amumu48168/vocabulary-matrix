@@ -3,7 +3,7 @@
     <header class="v1-page-head">
       <div>
         <h1>学习统计</h1>
-        <p>由共享模拟反馈事件与有效时长推导；删除词汇仍保留历史统计。</p>
+        <p>{{ server ? '按服务端有效反馈统计，当前测试时区为上海。' : '由共享模拟反馈事件与有效时长推导；删除词汇仍保留历史统计。' }}</p>
       </div>
       <div class="v1-page-actions">
         <RouterLink class="v1-button v1-button--ghost" to="/v1/learning">返回学习中心</RouterLink>
@@ -54,7 +54,7 @@
           <select v-model="trendMetric" aria-label="趋势指标">
             <option value="words">每日去重词汇</option>
             <option value="feedback">反馈次数</option>
-            <option value="duration">有效时长</option>
+            <option :disabled="!!server" value="duration">有效时长</option>
           </select>
           <template v-if="trendRange === 'custom'">
             <input v-model="customStart" type="date" aria-label="趋势开始日期" />
@@ -64,7 +64,7 @@
       </div>
       <div class="v1-trend-bars" role="img" aria-label="学习趋势柱状图">
         <div v-for="point in trendPoints" :key="point.day" class="v1-trend-bar-wrap">
-          <div class="v1-trend-bar" :style="{ height: `${barHeight(point.value)}%` }" :title="`${point.day} · ${trendMetricLabel} ${formatMetric(point.value)}`"></div>
+          <div class="v1-trend-scale"><div class="v1-trend-bar" :style="{ height: `${barHeight(point.value)}%` }" :title="`${point.day} · ${trendMetricLabel} ${formatMetric(point.value)}`"></div></div>
           <span>{{ point.day.slice(5) }}</span>
         </div>
       </div>
@@ -102,6 +102,8 @@
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useV1LearningStore } from '@/v1/stores/learning'
@@ -173,10 +175,11 @@ function formatMetric(value: number): string {
 }
 
 function barHeight(value: number): number {
-  return Math.max(2, Math.round((value / maxTrend.value) * 100))
+  return (value / maxTrend.value) * 100
 }
 
 function formatDuration(ms: number): string {
+  if (server) return '暂未接入'
   const minutes = Math.floor(ms / 60000)
   if (minutes < 60) return `${minutes} 分钟`
   const hours = Math.floor(minutes / 60)
@@ -196,6 +199,14 @@ function selectDay(cell: {
 }
 
 function saveGoal(): void {
+  if (server) {
+    void server.command('prefs',{enabled:goalEnabled.value,goal:goalCount.value,quantity:learning.preferences.defaultQuantity})
+      .then(ok=>{
+        if (ok) ElMessage.success('每日目标已保存')
+        else {goalEnabled.value=learning.preferences.dailyGoalEnabled;goalCount.value=learning.preferences.dailyGoal}
+      })
+    return
+  }
   learning.updatePreferences({ dailyGoalEnabled: goalEnabled.value, dailyGoal: Math.max(1, Number(goalCount.value) || 20) })
   ElMessage.success('每日目标已保存（模拟）')
 }
