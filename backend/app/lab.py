@@ -18,10 +18,13 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
+from . import documents, entries
 from .schedule import grade, effective
 
 A514 = os.getenv("VM_A514") == "1"
 COOKIE = "__Host-vm_a514" if A514 else "__Host-vm_lab"
+if os.getenv("VM_PERSISTENT")=="1":
+    COOKIE="__Host-vm_personal_"+os.environ["VM_LAB_PORT"]
 hasher = PasswordHasher()
 
 
@@ -44,7 +47,8 @@ class Definition(Input):
     pos: str = Field(default="",max_length=80)
 
 
-class Command(Input):
+class Command(documents.ReadingFields):
+    entry: entries.Entry | None = None
     empty_confirmed: bool = False
     definitions: list[Definition] = Field(default_factory=list,max_length=100)
     phrase: str = Field(default="",max_length=4096)
@@ -56,7 +60,7 @@ class Command(Input):
     goal: int = Field(default=20,ge=1,le=999)
     enabled: bool = True
     request: UUID
-    action: Literal["prefs","editBook","visit","word","book","link","unlink","start","reveal","know","unknown","skip","end","takeover"]
+    action: Literal["entry","importText","read","position","favorite","renameDoc","docNote","manual","review","prefs","editBook","visit","word","book","link","unlink","start","reveal","know","unknown","skip","end","takeover"]
     term: str = Field(default="",max_length=255)
     pos: str = Field(default='',max_length=80)
     meaning: str = Field(default="",max_length=4096)
@@ -95,6 +99,13 @@ def execute(db, user, cmd):
     actor = user.id
     if cmd.book:
         require(one(db,"SELECT id FROM lab.book WHERE id=:id",id=cmd.book),404)
+    if cmd.action=="entry":
+        return entries.change(db,cmd)
+    if cmd.action in ("importText","read","position","favorite","renameDoc","docNote","manual","review"):
+        def create_word(term,meaning,pos,empty):
+            return execute(db,user,Command(request=cmd.request,action="word",term=term,
+                                           meaning=meaning,pos=pos,empty_confirmed=empty))
+        return documents.act(db,actor,cmd,one,create_word)
     if cmd.action=="prefs":
         prefs=dict(dailyGoal=cmd.goal,dailyGoalEnabled=cmd.enabled,defaultQuantity=cmd.quantity)
         db.execute(text("UPDATE lab.actor SET preferences=CAST(:p AS jsonb) WHERE id=:a"),
@@ -262,6 +273,24 @@ def mount(app,engine):
             user,_=authorize(db, request)
             return {"context":user.context}
 
+    @app.get("/lab/original/{document}")
+    def download(document:UUID,request:Request):
+        with engine.begin() as db:
+            user,_=authorize(db,request)
+            require(request.headers.get("X-VM-Context")==str(user.context),403)
+            row=one(db,"SELECT original FROM lab.document WHERE id=:d",d=document)
+            require(row,404)
+            return Response(bytes(row.original),media_type="application/octet-stream",
+                            headers={"Content-Disposition":"attachment","X-Content-Type-Options":"nosniff"})
+
+    @app.get("/lab/text/{document}")
+    def read_text(document:UUID,request:Request):
+        with engine.begin() as db:
+            user,_=authorize(db,request)
+            row=one(db,"SELECT id,body,note FROM lab.document WHERE id=:d",d=document)
+            require(row,404)
+            return dict(row,context=user.context)
+
     @app.get("/lab/state")
     def state(request:Request):
         with engine.begin() as db:
@@ -270,7 +299,7 @@ def mount(app,engine):
             words=[dict(w,score=effective(w,now)) for w in db.execute(text("""
                 SELECT w.*,ARRAY(SELECT book FROM lab.membership WHERE word=w.id) AS books
                 FROM lab.word w ORDER BY created DESC""")).mappings()]
-            books=[dict(b) for b in db.execute(text("SELECT id,name,description,color,icon,created,updated,visited FROM lab.book ORDER BY name")).mappings()]
+            books=[dict(b) for b in db.execute(text("SELECT id,name,description,color,icon,created,updated,visited FROM lab.book ORDER BY name,created,id")).mappings()]
             active=one(db,"SELECT * FROM lab.study WHERE NOT finished")
             card=None
             if active:
@@ -281,7 +310,7 @@ def mount(app,engine):
             if A514 or os.getenv("VM_TEST_LAB"):
                 def records(sql):
                     return [dict(r) for r in db.execute(text(sql)).mappings()]
-                extra=dict(studies=records("SELECT id,state,finished FROM lab.study ORDER BY state->>'started' DESC"),
+                extra=dict(**documents.snapshot(records),studies=records("SELECT id,state,finished FROM lab.study ORDER BY state->>'started' DESC"),
                            links=records("SELECT word,book,added FROM lab.membership ORDER BY added"),
                            feedback=records("SELECT * FROM lab.event ORDER BY created"),
                            preferences=one(db,"SELECT preferences FROM lab.actor WHERE id=:id",id=user.id).preferences)

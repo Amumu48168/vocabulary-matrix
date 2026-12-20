@@ -13,7 +13,7 @@
 
     <div class="v1-doc-quota">
       <div>
-        <strong>模拟账户存储</strong>
+        <strong>{{ server ? '本机账户存储' : '模拟账户存储' }}</strong>
         <span>{{ formatBytes(store.usedBytes) }} / {{ formatBytes(store.quotaBytes) }}</span>
         <span>回收站占用已计入，永久删除释放</span>
       </div>
@@ -154,7 +154,7 @@
               </span>
               <div class="v1-doc-row-actions" @click.stop>
                 <button type="button" class="v1-text-button" @click="openDocument(doc)">阅读</button>
-                <button type="button" class="v1-icon-button" :aria-label="doc.favorite ? '取消收藏' : '收藏'" @click="store.toggleFavorite(doc.id)">
+                <button type="button" class="v1-icon-button" :aria-label="doc.favorite ? '取消收藏' : '收藏'" @click="server ? server.command('favorite',{doc:doc.id}) : store.toggleFavorite(doc.id)">
                   {{ doc.favorite ? '★' : '☆' }}
                 </button>
                 <button type="button" class="v1-text-button" @click="renameDocument(doc)">改名</button>
@@ -215,6 +215,8 @@
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -405,6 +407,7 @@ async function renameDocument(doc: V1Document): Promise<void> {
     inputErrorMessage: '显示名不能为空',
   }).catch(() => null)
   if (!answer) return
+  if (server) { await server.command('renameDoc',{doc:doc.id,title:answer.value});return }
   const result = store.setDocumentDisplayName(doc.id, answer.value)
   if (result.result === 'invalid') ElMessage.warning(result.reason ?? '重命名失败')
 }
@@ -490,10 +493,11 @@ function bulkExtract(): void {
   ElMessage.success('合资格文档已创建模拟提取任务')
 }
 
-function bulkDownload(): void {
+async function bulkDownload(): Promise<void> {
   const results: V1DocumentOperationResult[] = []
   for (const documentId of selectedActiveIds.value) {
-    const payload = store.prepareDownload(documentId)
+    const doc = store.getDocument(documentId)
+    const payload = server && doc ? {name:doc.originalName,downloadable:true,content:'',mime:'text/plain',reason:''} : store.prepareDownload(documentId)
     if (!payload) {
       results.push({ documentId, name: '未知文档', status: 'failure', reason: '文档不存在' })
       continue
@@ -503,7 +507,7 @@ function bulkDownload(): void {
       continue
     }
     try {
-      const blob = new Blob([payload.content], { type: payload.mime })
+      const blob = server ? await server.original(documentId) : new Blob([payload.content], { type: payload.mime })
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url

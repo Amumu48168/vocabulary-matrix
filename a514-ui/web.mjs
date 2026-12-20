@@ -129,10 +129,67 @@ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',
 await sleep(500)
 await check(chart+"&&document.documentElement.dataset.v1Theme==='dark'",'dark chart')
 await screen('stats-dark')
+const nav=async name=>click('.v1-sidebar a[href="/v1/'+name+'"]')
+const btn=async (area,label)=>{
+ const expr='Array.from(document.querySelectorAll('+JSON.stringify(area+' button')+')).find(e=>e.innerText.trim()==='+JSON.stringify(label)+')'
+ await check('!!'+expr,label)
+ await evaluate(expr+'.click()')
+ await sleep(500)
+}
+const count=s=>'document.querySelectorAll('+JSON.stringify(s)+').length'
+await nav('notebooks')
+await check(exists('.v1-notebook-list')+'||'+has('新建单词本'),'books')
+for(let i=await evaluate(count('.v1-notebook-card'));i<2;i++){
+ await click('.v1-topbar-primary')
+ await input('input[placeholder*="雅思"]','Astronomy')
+ await click('.el-dialog__footer .v1-button--primary')
+}
+await check(count('.v1-notebook-card')+'===2','two same-name books')
+await screen('two-books')
+await nav('documents')
+await check(exists('.v1-documents-page'),'documents')
+await sleep(750)
+if(!await evaluate(exists('.v1-doc-row'))){
+ await click('.v1-doc-head .v1-button--primary')
+ await click('.v1-import-modes button:nth-child(2)')
+ await input('.v1-import-paste input','Comet notes')
+ await input('.v1-import-paste textarea','🌎 comet and comet.')
+ await click('.v1-import-paste-foot button')
+ await click('.v1-import-dialog .el-dialog__footer .v1-button--primary')
+}
+await check(exists('.v1-doc-row')+'&&'+has('Comet notes'),'text import')
+await click('.v1-doc-row')
+await check(exists('.v1-candidate-card'),'reader')
+{
+ await btn('.v1-candidate-card','修正')
+ await input('.v1-candidate-edit textarea','彗星')
+ await btn('.v1-candidate-card','保存修正')
+ await check(has('彗星'),'saved meaning')
+ await click('.v1-candidate-card input[type=checkbox]')
+ await input('.v1-candidate-notebooks select',await evaluate('document.querySelector(".v1-candidate-notebooks select option:nth-child(2)").value'))
+ await btn('.v1-candidate-card','入库')
+ await check(has('已保存来源'),'included')
+}
+await screen('reader')
+await nav('vocabulary')
+await check(has('彗星')+'&&'+has('comet'),'word')
+{
+ await nav('learning')
+ await click('.v1-a514-mode-entry')
+ await click('.v1-learning-start')
+ await click('.v1-reveal-button')
+ await check(has('彗星'),'meaning revealed')
+ await click('.v1-feedback-actions .v1-button--primary')
+ await check(has('已完成')+'&&'+has('有效反馈'),'completed')
+ await nav('vocabulary')
+}
+await check("fetch('/lab/state').then(r=>r.json()).then(d=>d.events===2&&d.documents.length===1&&d.candidates[0].source_positions.length===2&&d.words.some(w=>w.term==='comet'&&w.score===10))",'persisted text, two anchors and two feedback events')
+
 await click('.v1-avatar')
 await click('.el-message-box__btns .el-button--primary')
 await check(exists('.v1-auth-card'),'logout')
 await access('B')
+await check("fetch('/lab/state').then(r=>r.json()).then(d=>!d.documents.length&&!d.candidates.length&&!d.events)",'document isolation')
 await check(has('个人词库还是空的')+'&&!'+has('orbit'),'B isolated')
 await click('.v1-sidebar a[href="/v1/notebooks"]')
 await check(has('还没有单词本')+'&&!'+has('Astronomy'),'B notebooks isolated')

@@ -187,7 +187,7 @@
       </section>
 
       <p class="v1-drawer-note">
-        模拟数据 · 系统释义原文只读；文档来源可跳到模拟阅读器；发音与笔记不连接真实服务。
+        {{ server ? '文档来源可返回原文，发音暂未接入。' : '模拟数据 · 系统释义原文只读；文档来源可跳到模拟阅读器；发音与笔记不连接真实服务。' }}
       </p>
     </div>
 
@@ -208,7 +208,7 @@
       <template #footer>
         <button type="button" class="v1-button v1-button--ghost" @click="definitionDialog = false">取消</button>
         <button type="button" class="v1-button v1-button--primary" @click="saveDefinition">
-          {{ copyFromId ? '复制并保存（模拟）' : '保存（模拟）' }}
+          {{ server ? '保存' : copyFromId ? '复制并保存（模拟）' : '保存（模拟）' }}
         </button>
       </template>
     </el-dialog>
@@ -220,7 +220,7 @@
       </div>
       <template #footer>
         <button type="button" class="v1-button v1-button--ghost" @click="phraseDialog = false">取消</button>
-        <button type="button" class="v1-button v1-button--primary" @click="savePhrase">保存（模拟）</button>
+        <button type="button" class="v1-button v1-button--primary" @click="savePhrase">{{ server ? '保存' : '保存（模拟）' }}</button>
       </template>
     </el-dialog>
 
@@ -231,7 +231,7 @@
       </div>
       <template #footer>
         <button type="button" class="v1-button v1-button--ghost" @click="exampleDialog = false">取消</button>
-        <button type="button" class="v1-button v1-button--primary" @click="saveExample">保存（模拟）</button>
+        <button type="button" class="v1-button v1-button--primary" @click="saveExample">{{ server ? '保存' : '保存（模拟）' }}</button>
       </template>
     </el-dialog>
 
@@ -247,7 +247,7 @@
       </div>
       <template #footer>
         <button type="button" class="v1-button v1-button--ghost" @click="noteDialog = false">取消</button>
-        <button type="button" class="v1-button v1-button--primary" @click="saveNoteItem">保存（模拟）</button>
+        <button type="button" class="v1-button v1-button--primary" @click="saveNoteItem">{{ server ? '保存' : '保存（模拟）' }}</button>
       </template>
     </el-dialog>
 
@@ -256,7 +256,7 @@
       <label class="v1-form-row"><span>标签</span><input v-model="pronunciationDraft" placeholder="例如：模拟美式发音（正常速度 1.0x，无音频）" /></label>
       <template #footer>
         <button type="button" class="v1-button v1-button--ghost" @click="pronunciationDialog = false">取消</button>
-        <button type="button" class="v1-button v1-button--primary" @click="savePronunciation">保存（模拟）</button>
+        <button type="button" class="v1-button v1-button--primary" @click="savePronunciation">{{ server ? '保存' : '保存（模拟）' }}</button>
       </template>
     </el-dialog>
       </div>
@@ -265,6 +265,8 @@
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed, nextTick, ref, watch } from 'vue'
 import { Close } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -390,9 +392,16 @@ function copyDefinition(definition: V1Definition): void {
   definitionDialog.value = true
 }
 
-function saveDefinition(): void {
+async function saveDefinition(): Promise<void> {
   if (!word.value || !definitionDraft.value.trim()) return
   definitionError.value = ''
+  if (server) {
+    if (await server.changeEntry(word.value.id,'definitions',definitionEditId.value,definitionDraft.value,pendingDefinitionPos() ?? '')) {
+      definitionDialog.value=false
+      emit('changed')
+    }
+    return
+  }
   let targetId = ''
   if (copyFromId.value) {
     const created = store.copyDefinition(word.value.id, copyFromId.value, definitionDraft.value, pendingDefinitionPos())
@@ -450,6 +459,11 @@ function openPhraseDialog(phrase?: V1Phrase): void {
 
 function savePhrase(): void {
   if (!word.value || !phraseDraft.value.trim()) return
+  if (server) {
+    void server.changeEntry(word.value.id,'phrases',phraseEditId.value,phraseDraft.value,phraseMeaningDraft.value)
+      .then(ok=>{if(ok){phraseDialog.value=false;emit('changed')}})
+    return
+  }
   if (phraseEditId.value) store.updatePhrase(word.value.id, phraseEditId.value, phraseDraft.value, phraseMeaningDraft.value)
   else store.addPhrase(word.value.id, phraseDraft.value, phraseMeaningDraft.value, activeDefinitions.value[0]?.id ?? null)
   phraseDialog.value = false
@@ -465,6 +479,11 @@ function openExampleDialog(example?: V1Example): void {
 
 function saveExample(): void {
   if (!word.value || !exampleDraft.value.trim()) return
+  if (server) {
+    void server.changeEntry(word.value.id,'examples',exampleEditId.value,exampleDraft.value,exampleMeaningDraft.value)
+      .then(ok=>{if(ok){exampleDialog.value=false;emit('changed')}})
+    return
+  }
   if (exampleEditId.value) store.updateExample(word.value.id, exampleEditId.value, exampleDraft.value, exampleMeaningDraft.value)
   else store.addExample(word.value.id, exampleDraft.value, exampleMeaningDraft.value, activeDefinitions.value[0]?.id ?? null)
   exampleDialog.value = false
@@ -502,6 +521,11 @@ function openNoteDialog(note?: V1Note): void {
 
 function saveNoteItem(): void {
   if (!word.value || !noteContentDraft.value.trim()) return
+  if (server) {
+    void server.changeEntry(word.value.id,'notes',noteEditId.value,noteContentDraft.value,noteCategoryDraft.value)
+      .then(ok=>{if(ok){noteDialog.value=false;emit('changed')}})
+    return
+  }
   if (noteEditId.value) {
     store.updateNoteItem(word.value.id, noteEditId.value, noteCategoryDraft.value, noteContentDraft.value)
   } else {

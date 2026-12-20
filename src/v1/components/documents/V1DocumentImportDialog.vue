@@ -7,7 +7,8 @@
     class="v1-dialog v1-import-dialog"
     @update:model-value="(value: boolean) => $emit('update:modelValue', value)"
   >
-    <p class="v1-dialog-hint">
+    <p v-if="server" class="v1-dialog-hint">本机测试支持 UTF-8、带 BOM 的 UTF-16 TXT 和粘贴文本，最多 10 份。请只使用合成内容。</p>
+    <p v-else class="v1-dialog-hint">
       支持合成 PDF、TXT 与粘贴文本；PDF 仅做模拟页/样例文本层，不宣称真实任意 PDF 解析。最多 10 份混合文件。
     </p>
     <div class="v1-import-modes">
@@ -17,8 +18,8 @@
 
     <div v-if="mode === 'file'" class="v1-import-file">
       <input ref="fileInput" type="file" multiple accept=".pdf,.txt,text/plain,application/pdf" hidden @change="onFiles" />
-      <button type="button" class="v1-button v1-button--secondary" @click="fileInput?.click()">选择 PDF / TXT</button>
-      <span>PDF 最大 50MB · TXT 最大 5MB · 密码 PDF 拒绝</span>
+      <button type="button" class="v1-button v1-button--secondary" @click="fileInput?.click()">{{ server ? '选择 TXT' : '选择 PDF / TXT' }}</button>
+      <span v-if="server">TXT 最大 5 MB</span><span v-else>PDF 最大 50MB · TXT 最大 5MB · 密码 PDF 拒绝</span>
     </div>
     <div v-else class="v1-import-paste">
       <label class="v1-form-row">
@@ -30,7 +31,7 @@
         <textarea v-model="pasteText" rows="6" placeholder="粘贴英语原文；最多 10 万字符，保留段落与空行" />
       </label>
       <div class="v1-import-paste-foot">
-        <span>{{ pasteText.length }} / 100000 字符</span>
+        <span>{{ Array.from(pasteText).length }} / 100000 字符</span>
         <button type="button" class="v1-button v1-button--secondary" :disabled="!canAddPaste" @click="addPaste">加入批次</button>
       </div>
     </div>
@@ -98,6 +99,8 @@
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useV1DocumentStore } from '@/v1/stores/documents'
@@ -129,7 +132,7 @@ const executing = ref(false)
 const error = ref('')
 const result = ref<V1ImportResult | null>(null)
 
-const canAddPaste = computed(() => Boolean(pasteName.value.trim() && pasteText.value.trim()) && pasteText.value.length <= 100000)
+const canAddPaste = computed(() => Boolean(pasteName.value.trim() && pasteText.value.trim()) && Array.from(pasteText.value).length <= 100000)
 const plan = computed<V1ImportPlanItem[]>(() => store.planImport(pending.value.map((item) => item.input), targetFolderId.value || null))
 
 watch(
@@ -193,6 +196,9 @@ async function onFiles(event: Event): Promise<void> {
     let encodingSimulated = false
     let identity: string | null = null
     try {
+      if (server && (kind !== 'txt' || file.size > 5*1024*1024)) {
+        error.value = '仅支持不超过 5 MB 的 TXT';continue
+      }
       const buffer = await file.arrayBuffer()
       identity = await hashBytes(buffer)
       if (kind === 'txt') {
@@ -202,7 +208,14 @@ async function onFiles(event: Event): Promise<void> {
         encodingNote = decoded.note
         encodingSimulated = decoded.simulated
         // 原型只保留可放入隔离存储的小型原始字节；更大文件明确不能手动重解码。
-        if (buffer.byteLength <= 700_000) bytesBase64 = bytesToBase64(buffer)
+        if (server) {
+          const bytes = new Uint8Array(buffer)
+          textEncoding = bytes[0]===255 && bytes[1]===254 ? 'utf-16le' : bytes[0]===254 && bytes[1]===255 ? 'utf-16be' : 'utf-8'
+          text = new TextDecoder(textEncoding,{fatal:true}).decode(bytes)
+          encodingSimulated = false
+          encodingNote = null
+        }
+        if (server || buffer.byteLength <= 700_000) bytesBase64 = bytesToBase64(buffer)
       }
     } catch {
       text = kind === 'txt' ? '' : null
@@ -282,10 +295,42 @@ function planClass(status: V1ImportPlanItem['status']): string {
   return { ready: 'success', invalid: 'danger', 'duplicate-content': 'warning', 'duplicate-trash': 'warning', quota: 'danger' }[status]
 }
 
-function execute(): void {
+async function execute(): Promise<void> {
   if (!pending.value.length) return
   executing.value = true
   const actions = pending.value.map((_, index) => ({ action: resolutions[index] ?? 'import' }))
+  if (server) {
+    const {textHits} = await import('@/v1/documents/anchors')
+    const batch = [...plan.value]
+    const failed: number[] = []
+    try {
+      for (const [i,item] of batch.entries()) {
+        const input = item.input
+        if (actions[i].action==='skip') continue
+        if (actions[i].action==='open-existing' && item.existingDocumentId) {
+          window.location.assign('/v1/documents/'+item.existingDocumentId+'/reader')
+          return
+        }
+        if (!input.text || !['ready','duplicate-content'].includes(item.status) || input.kind==='pdf') {
+          failed.push(i);continue
+        }
+        const saved=await server.command('importText',{
+          title:input.name,content:input.kind==='paste'?input.text:'',file:input.bytesBase64||'',
+          independent:actions[i].action==='independent',hits:textHits(input.text,store.reading.extraction),
+        })
+        if (!saved) failed.push(i)
+      }
+      if (failed.length) {
+        pending.value=pending.value.filter((_,i)=>failed.includes(i))
+        Object.keys(resolutions).forEach(k=>delete resolutions[Number(k)])
+        error.value=failed.length+' 项未导入，成功项已保留。请检查编码、配额或重复内容。'
+        return
+      }
+      ElMessage.success('导入处理完成')
+      close()
+    } finally { executing.value=false }
+    return
+  }
   const imported = store.executeImport(plan.value, actions, targetFolderId.value || null)
   result.value = imported
   executing.value = false

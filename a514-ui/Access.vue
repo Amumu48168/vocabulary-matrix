@@ -9,7 +9,7 @@
       <section class="v1-auth-intro">
         <span class="v1-welcome-kicker">统一账户</span>
         <h1>个人词库与学习</h1>
-        <p>连接本机 PostgreSQL，环境停止后数据清空。请勿输入真实密码或私人资料。</p>
+        <p>连接本机 PostgreSQL。个人测试库重启保留数据，临时库退出清空。请勿输入真实密码或私人资料。</p>
         <p>点击工作台右上角头像可退出。未接入的功能不会写入模拟数据。</p>
       </section>
       <form class="v1-auth-card" @submit.prevent="login">

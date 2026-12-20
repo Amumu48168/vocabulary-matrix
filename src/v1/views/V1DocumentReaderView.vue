@@ -199,6 +199,8 @@
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -440,6 +442,10 @@ function saveProgress(): void {
   if (!doc.value || readonly.value || sourceMode.value) return
   // 首页最近文档进入只改变本次阅读起点；未实际交互前不覆盖原保存进度。
   if (homeEntry.value && !homeUserActive.value) return
+  if (server) {
+    void server.mark('position',{doc:doc.value.id,scroll:Math.max(0,Math.round(readerScroll.value?.scrollTop ?? 0))})
+    return
+  }
   store.updateReadingPosition(doc.value.id, {
     pageIndex: currentPage.value,
     textOffset: 0,
@@ -572,9 +578,21 @@ function onSelectionChange(): void {
   selectionText.value = text ? (text.length <= 160 ? text : `${text.slice(0, 160)}…`) : ''
 }
 
-function addManual(): void {
+async function addManual(): Promise<void> {
   if (!doc.value || readonly.value || !pendingSelection.value) return
   const pending = pendingSelection.value
+  if (server) {
+    const body=doc.value.sourceText ?? ''
+    const start=Array.from(body.slice(0,pending.startOffset)).length
+    const end=Array.from(body.slice(0,pending.endOffset)).length
+    if (await server.command('manual',{doc:doc.value.id,hits:[{term:pending.text,lemma:pending.text.toLowerCase(),spans:[[start,end]]}]})) {
+      selectionText.value=''
+      pendingSelection.value=null
+      window.getSelection()?.removeAllRanges()
+      ElMessage.success('已保存手选位置')
+    }
+    return
+  }
   const candidate = store.addManualCandidate(
     doc.value.id,
     pending.text,
@@ -608,6 +626,13 @@ function scheduleNoteSave(): void {
 function saveNoteNow(): void {
   if (!doc.value || readonly.value) return
   noteStatus.value = 'saving'
+  if (server) {
+    const note=noteDraft.value
+    void server.mark('docNote',{doc:doc.value.id,note}).then(ok=>{
+      if (noteDraft.value===note) {noteStatus.value=ok?'saved':'failed';noteSaveError.value=!ok}
+    })
+    return
+  }
   const result = store.saveNote(doc.value.id, noteDraft.value, { simulateFailure: noteSimulateFailure.value })
   noteSimulateFailure.value = false
   if (result.status === 'failed') {
@@ -635,6 +660,7 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
     return
   }
   if (!readonly.value && (!homeEntry.value || homeUserActive.value)) {
+    if (server) { saveProgress(); return }
     store.updateReadingPosition(doc.value?.id ?? '', { pageIndex: currentPage.value, scrollTop: 0 })
   }
 }
@@ -660,7 +686,8 @@ onMounted(() => {
     candidateOpen.value = false
   }
   readingDraft.value = { ...store.readingProfiles[readingKind.value] }
-  if (!sourceMode.value) store.markDocumentRead(currentDoc.id, readonly.value)
+  if (server && !sourceMode.value && !readonly.value) void server.mark('read',{doc:currentDoc.id})
+  if (!server && !sourceMode.value) store.markDocumentRead(currentDoc.id, readonly.value)
   noteDraft.value = currentDoc.note
   noteStatus.value = doc.value.noteStatus === 'failed' ? 'failed' : doc.value.noteStatus
   const queryPage = Number(route.query.page ?? -1)

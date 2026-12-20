@@ -1,4 +1,5 @@
 import {ElMessage,ElMessageBox} from 'element-plus'
+import {readingSnapshot} from './reading'
 import {project} from './projection'
 
 export const channel=new BroadcastChannel('vm-a514-session')
@@ -20,12 +21,14 @@ export async function api(path,body,session){
   return res.json()
 }
 
-export function connect(initial,library,learning){
+export function connect(initial,library,learning,docs){
+  let opened=null
   let snapshot=initial, busy=false
   function apply(data){
     if(data.context!==initial.context){location.replace('/v1/vocabulary');return false}
     project(data,library,learning)
     snapshot=data
+    readingSnapshot(data,docs,library,opened)
     return true
   }
   apply(initial)
@@ -55,6 +58,36 @@ export function connect(initial,library,learning){
   }
   return {
     alias:initial.alias, command,
+    async changeEntry(word,kind,item,value,extra){
+      const current=snapshot.words.find(w=>w.id===word)
+      if(!current)return false
+      return command('entry',{word,version:current.details.revision||1,entry:{kind,item,value,extra}})
+    },
+    async original(id){
+      const r=await fetch('/lab/original/'+id,{headers:{'X-VM-Context':initial.context},cache:'no-store'})
+      if(!r.ok)throw Error('原件不可用')
+      return r.blob()
+    },
+    async openText(id){
+      const value=await api('text/'+id)
+      if(value.context!==initial.context)throw Error('Session changed')
+      opened=value
+      apply(await api('state'))
+    },
+    async review(id,review,fields={}){
+      const row=snapshot.candidates.find(c=>c.id===id)
+      if(!row)return false
+      return command('review',{doc:row.document,candidate:id,version:row.version,review,...fields})
+    },
+    async mark(action,fields){
+      try{
+        await api('command',{action,request:crypto.randomUUID(),...fields},initial)
+        const doc=docs.getDocument(fields.doc)
+        if(doc && action==='position')doc.readingPosition.scrollTop=fields.scroll
+        if(doc && action==='docNote' && opened?.id===fields.doc)opened.note=doc.note=fields.note
+        return true
+      }catch(e){ElMessage.error(e.message);return false}
+    },
     async study(action,id){
       const c=snapshot.card
       if(!c||id!==c.id)return false

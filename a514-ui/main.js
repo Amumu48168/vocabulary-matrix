@@ -10,6 +10,7 @@ import '@/styles/index.css'
 import '@/v1/styles/index.css'
 import '@/v1/styles/ux-a5.css'
 import '@/v1/styles/a514-visual-parity.css'
+import {useV1DocumentStore} from '@/v1/stores/documents'
 import {connectionKey} from '@/v1/api/connection'
 import {useV1LibraryStore} from '@/v1/stores/library'
 import {useV1LearningStore} from '@/v1/stores/learning'
@@ -21,6 +22,8 @@ const views=[
   ['vocabulary','个人词库',()=>import('@/v1/views/V1VocabularyView.vue')],
   ['notebooks','单词本',()=>import('@/v1/views/V1NotebookListView.vue')],
   ['notebooks/:notebookId','单词本详情',()=>import('@/v1/views/V1NotebookDetailView.vue')],
+  ['documents','文档库',()=>import('@/v1/views/V1DocumentsView.vue')],
+  ['documents/:documentId/reader','阅读器',()=>import('@/v1/views/V1DocumentReaderView.vue')],
   ['learning','学习中心',()=>import('@/v1/views/V1LearningView.vue')],
   ['learning/session/:sessionId','学习会话',()=>import('@/v1/views/V1LearningSessionView.vue')],
   ['learning/stats','学习统计',()=>import('@/v1/views/V1LearningStatsView.vue')],
@@ -58,7 +61,17 @@ async function boot(){
   learning.$onAction(({name})=>{
     if(/^(startSession|set|endSession|claim|reset|update|reveal|skipCurrent|submitFeedback)/.test(name))throw Error(unavailable)
   },true)
-  app.provide(connectionKey,connect(data,library,learning))
+  const docs=useV1DocumentStore(pinia)
+  docs.$onAction(({name})=>{
+    if(!/^(get|active|query|candidate|document|folderName|latestUndoFor|planImport|currentTimeMs|setDevicePrefs|updateReadingPrefs|resetReadingPrefs|reviewSummary|pendingReview)/.test(name))throw Error(unavailable)
+  },true)
+  const connection=connect(data,library,learning,docs)
+  router.beforeResolve(async to=>{
+    if(!to.params.documentId)return true
+    try{await connection.openText(to.params.documentId);return true}
+    catch{ElMessage.error('无法打开该文档');return '/v1/documents'}
+  })
+  app.provide(connectionKey,connection)
   app.use(router)
   await router.isReady()
   app.mount('#app')

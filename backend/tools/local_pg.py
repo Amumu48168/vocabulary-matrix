@@ -29,12 +29,12 @@ def clean_env():
     return {k: v for k, v in os.environ.items() if not k.startswith(("PG", "VM_"))}
 
 
-def configure(port, password, tickets=None):
+def configure(port, password, tickets=None, accounts=None):
     def connect(db):
         return psycopg.connect(dbname=db, host="127.0.0.1", port=port,
                                user="vm_bootstrap", password=password, autocommit=True)
 
-    accounts = {name: secrets.token_hex(24) for name in ("migrator", "reader", "worker", "lab_api")}
+    accounts = accounts or {name: secrets.token_hex(24) for name in ("migrator", "reader", "worker", "lab_api")}
     with connect("postgres") as admin:
         print("Database", admin.execute("SHOW server_version").fetchone()[0], flush=True)
         for name, secret in accounts.items():
@@ -65,6 +65,9 @@ def configure(port, password, tickets=None):
                 admin.execute("GRANT UPDATE ON lab.book,lab.actor,lab.session,lab.word,lab.study TO lab_api")
                 admin.execute("GRANT INSERT ON lab.session,lab.word,lab.book,lab.membership,lab.study,lab.receipt,lab.event TO lab_api")
                 admin.execute("GRANT DELETE ON lab.membership TO lab_api")
+                admin.execute("GRANT INSERT ON lab.document,lab.candidate,lab.source TO lab_api")
+                admin.execute("GRANT UPDATE(name,last_read,scroll_top,favorite,note,noted) ON lab.document TO lab_api")
+                admin.execute("GRANT UPDATE(term,lemma,pos,meaning,status,updated,version,positions) ON lab.candidate TO lab_api")
                 for alias,ticket in tickets.items():
                     admin.execute("INSERT INTO lab.actor(alias,invite_hash) VALUES(%s,%s)",
                                   (alias,sha256(ticket.encode()).hexdigest()))
@@ -81,13 +84,13 @@ def configure(port, password, tickets=None):
     return url("reader"), url("worker"), url("lab_api")
 
 
-def serve(api, worker, port, stop_file, lab=False, a514=False):
+def serve(api, worker, port, stop_file, lab=False, a514=False, persistent=False):
     children = []
     try:
         for url, args in [(worker, ["app.worker"]), (api, ["uvicorn", "app.main:create_app",
                            "--factory","--host","127.0.0.1","--port",str(port)])]:
             children.append(sp.Popen([sys.executable,"-m",*args], cwd=ROOT,
-                                     env=dict(clean_env(), VM_DATABASE_URL=url, **({"VM_LAB_PORT":str(port),"VM_A514":"1" if a514 else "0"} if lab and url==api else {}))))
+                                     env=dict(clean_env(), VM_DATABASE_URL=url, **({"VM_PERSISTENT":"1" if persistent else "0","VM_LAB_PORT":str(port),"VM_A514":"1" if a514 else "0"} if lab and url==api else {}))))
         while all(c.poll() is None for c in children):
             if stop_file and stop_file.is_file():
                 return

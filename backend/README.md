@@ -52,3 +52,17 @@ Pop-Location
 可用范围包括词库手动录入、多条释义及词性、明确确认的空词、单词本及关联、学习配置、服务端固定队列、反馈、跳过、历史和统计。未接入的写操作会拒绝执行。日期按 Asia/Shanghai 保存，时长、外部身份、音频、正式词典和真实注销恢复未放行。临时身份仅允许 A、B，不可用于真实用户。
 
 端到端测试必须另建全新临时库，会消耗两份邀请。在另一个终端从仓库根目录设置 OUT 为邀请目录的父目录后运行 `node a514-ui/runner.mjs 邀请目录名 端口`。需要 Windows、已安装的 Chrome 和 Node 24，截图在 OUT/screens。
+
+## Windows 个人联调库（独立持久化）
+
+仅供个人使用合成内容。此模式将 PostgreSQL 16 数据保留在当前用户 LocalAppData 下的 VocabularyMatrix/pg16-personal，绝不复用既有临时库。与上文临时模式分别管理账号。先完成 A5.14 构建并准备 Python 虚拟环境与 PostgreSQL 二进制目录。进入 backend 后执行
+
+```powershell
+.\tools\start-personal.ps1 -PgBin $bin -Python "$PWD\.venv\Scripts\python.exe" -Initialize
+```
+
+仅首次加 -Initialize。使用该目录内 A.html 或 B.html 的一次性链接激活，关闭时按 Ctrl+C。重开同一命令时省略 -Initialize，使用原账户和临时密码登录 http://127.0.0.1:15892/v1/vocabulary 。只在本机监听。进程停止不清理库，初始化拒绝已有目录。Windows 用户 DPAPI 保护连接凭据，数据文件依赖本机账户权限。不要复制或共享包含数据、凭据、日志或邀请的目录。更换系统、Windows 账户或丢失密钥可能导致数据不可用。此版本不自动升级旧持久库，遇到版本不符应保留现场，禁止重建覆盖。
+
+本轮提供同名单词本独立 ID、词条内容补充与编辑、四类笔记、TXT 和粘贴文本、阅读位置、笔记、合成语料的规则提取、手选、人工修正、审核、来源和单词本学习。文件按原始字节去重，位置以码点验证，阅读器按 DOM 偏移定位。真实学习时长、PDF、外部词典、部分管理操作、跨依赖撤销、备份恢复及正式身份仍未放行。禁止用于真实隐私资料。
+
+验证用例在一次性空库运行 backend/check.ps1。浏览器用例 a514-ui/web.mjs 会消耗两份邀请，不可用于个人库。

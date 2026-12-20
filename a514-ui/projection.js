@@ -18,12 +18,12 @@ export function project(data, library, learning) {
     const {id,term,score,mastered,details:d}=w
     return {id,term,score,mastered,proficiency:scoreToProficiency(score),addedAt:w.created,deletedAt:null,
       notebookLinks:links.get(id)||[],partOfSpeech:w.pos,
-      definitions:(d.definitions||[{text:w.meaning,pos:w.pos}]).map(({text,pos},index)=>({
-        id:id+'-d'+index,text,partOfSpeech:pos||null,order:index,source:'手动添加',sourceSnapshot:'手动添加',
+      definitions:(d.definitions||[{text:w.meaning,pos:w.pos}]) .map(({id:definitionId,text,pos},index)=>({
+        id:definitionId||id+'-d'+index,text,partOfSpeech:pos||null,order:index,source:'手动添加',sourceSnapshot:'手动添加',
         isSystem:false,copiedFromId:null,deletedAt:null})),
-      notes:optional(d.note,{id:id+'-n',category:'用法',content:d.note}),
-      phrases:optional(d.phrase,{id:id+'-p',phrase:d.phrase,meaning:'',definitionId:null}),
-      examples:optional(d.example,{id:id+'-e',sentence:d.example,translation:'',definitionId:null}),
+      notes:d.notes||optional(d.note,{id:id+'-n',category:'用法',content:d.note}),
+      phrases:d.phrases||optional(d.phrase,{id:id+'-p',phrase:d.phrase,meaning:'',definitionId:null}),
+      examples:d.examples||optional(d.example,{id:id+'-e',sentence:d.example,translation:'',definitionId:null}),
       pronunciations:[],sources:[]}
   })
   library.version++

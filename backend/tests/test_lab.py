@@ -118,6 +118,54 @@ def test_accounts(monkeypatch):
                 await send(second,"unknown",**fields)
                 assert (await state(a))["words"][-1]["score"]==0
                 await send(second,"start",409,mode="due")
+            twin=(await send(a,"book",name="Edited"))["id"]
+            assert twin!=book and len((await state(a))["books"])==2
+            await send(a,"editBook",book=twin,name="Edited")
+            await send(a,"book",422,name=" ")
+            await send(a,"link",book=twin,word=word)
+            await send(a,"link",409,book=twin,word=word)
+            await send(a,"unlink",book=twin,word=word)
+            assert (await state(a))["words"][-1]["books"]==[book]
+            text_data="🌍 orbit orbit learn"
+            hits=[dict(term="orbit",lemma="orbit",spans=[[2,7],[8,13]]),
+                  dict(term="learn",lemma="learn",spans=[[14,19]])]
+            await send(a,"importText",422,title="bad",content=text_data,hits=[dict(hits[0],spans=[[3,8]])])
+            doc=(await send(a,"importText",title="Reader",content=text_data,hits=hits))["id"]
+            await send(a,"importText",409,title="Renamed",content=text_data)
+            await send(a,"importText",422,title="bad.txt",file="JVBERi0=")
+            assert (await a.get("/lab/text/"+doc)).json()["body"]==text_data
+            assert (await b.get("/lab/text/"+doc)).status_code==404
+            assert (await a.get("/lab/original/"+doc)).content==text_data.encode()
+            assert (await b.get("/lab/original/"+doc)).status_code==404
+            await send(b,"docNote",404,doc=doc,note="denied")
+            await send(a,"position",doc=doc,scroll=42)
+            await send(a,"docNote",doc=doc,note="summary")
+            await send(a,"manual",doc=doc,hits=[hits[0]])
+            snap=await state(a)
+            assert len(snap["documents"])==1 and snap["documents"][0]["scroll_top"]==42
+            assert (await a.get("/lab/text/"+doc)).json()["note"]=="summary"
+            assert len(snap["candidates"])==2 and not (await state(b))["candidates"]
+            orig,new=snap["candidates"]
+            await send(a,"review",doc=doc,candidate=orig["id"],version=orig["version"],review="include",book=twin)
+            assert (await state(a))["words"][-1]["meaning"]=="轨道"
+            await send(a,"review",doc=doc,candidate=new["id"],version=1,review="edit",
+                       term="learn",lemma="learn",pos="v.",meaning="学习")
+            await send(a,"review",409,doc=doc,candidate=new["id"],version=1,review="include")
+            await send(a,"review",doc=doc,candidate=new["id"],version=2,review="include",book=twin)
+            snap=await state(a)
+            assert snap["candidates"][0]["word"]==word and len(snap["candidates"][0]["source_positions"])==2
+            assert snap["candidates"][1]["word"]==snap["words"][0]["id"]
+            blank=next(w for w in snap["words"] if w["term"]=="blank")["id"]
+            item=dict(kind="definitions",value="空白",extra="n.")
+            await send(b,"entry",404,word=blank,version=1,entry=item)
+            await send(a,"entry",word=blank,version=1,entry=item)
+            await send(a,"entry",409,word=blank,version=1,entry=item)
+            for i,category in enumerate(["用法","辨析","记忆","来源"]):
+                await send(a,"entry",word=blank,version=i+2,entry=dict(kind="notes",value="test",extra=category))
+            edited=next(w for w in (await state(a))["words"] if w["id"]==blank)
+            assert not edited["empty_confirmed"] and len(edited["details"]["notes"])==4
+            await send(a,"start",book=twin,mode="new")
+            assert (await state(a))["card"]["word"]==snap["words"][0]["id"]
             assert (await a.post("/lab/logout",json={})).status_code==200
             assert (await a.get("/lab/state")).status_code==401
             assert (await state(b))["alias"]=="B"
