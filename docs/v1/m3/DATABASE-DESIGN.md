@@ -138,3 +138,29 @@ tasks 持久队列；每文档最多一活跃提取、每户最多一活跃导�
 
 ## M3-10-R2 v0.4-review 约束增量（待批准）
 56表不变。复用selection_snapshots/items保存永久删除批次全部实际项；M4前移基础两表（无文档强FK），M5扩展文档全量选择。不得把普通收据当可变执行状态；abort历史不占永久删除唯一键但保原operation_id。新增关系恢复唯一性、mastery初始化/到期组合、认证上下文CHECK候选；真实PG NULL语义、复合FK及并发尚未验证。已消费grant不再改revoked_at，撤销未消费授权；预认证已有身份证明可有user_id但无session，敏感grant必须绑定session及auth_version。R2独立决定协议及字节建议待明确批准，旧R1技术语义不直接实施；身份checkpoint的权威及保留仍待审，不新增敏感材料表。详M3-10-R2-DECISION-PACK.md。
+
+## R3 · 2026-12-12
+
+R3 字段目录补充，以下为 56 张候选表内的约束，独立权威不在业务 PG 内。未执行 DDL。
+
+|表|候选字段或约束|责任|
+|---|---|---|
+|deletion_operations|增加 decision_digest H?、receipt_key_version B?、checkpoint_digest H?、fence_epoch B。注销要求 receipt_digest、receipt_expires_at、receipt_key_version 均非空，普通删除均空。journal_confirmed 及其后续状态要求 decision_epoch、decision_at、decision_digest 非空。aborted 同样要有耐久决定且 committed_at 为空。|独立决定为权威。提交证据、密钥恢复和日志完整性不能用本表 CHECK 证明。|
+|auth_grants|target_proof_id 可空自引用 auth_grants.id，绑定和换绑的动作授权必须指向独立目标证明，禁止自指。增加 action V40?，敏感授权必填。|事务复核两份证明的用途、上下文、版本、到期及一次消费，跨会话拒绝。|
+|user_identities、invite_grants|保持渠道全局唯一和账户同类唯一。邀请消费时间与消费 UUID 同空同有，不得已撤销又消费。|身份 claim 和 checkpoint 先按权威决定恢复，绝不从旧库直接激活。|
+|word_meanings、vocabularies|chinese_meaning 和 language_code 非空且含非空白字符，归一化词非空。|Service 固定 Unicode 规则，PG CHECK 为第二道校验。|
+|selection_items|新增 phase E(processing,accepted_pending_apply)?。result_state 为 pending 时 phase 和 operation_id 必有，其他状态包括未执行时 phase 必空。UNIQUE(selection_id,resource_id_snapshot) 保留。|由同一执行快照及决定投影。prepared 只可 processing，已确认待应用才为 accepted_pending_apply。计数按实际明细计算。|
+|selection_snapshots|增加 finished_at T?、receipt_expires_at T?。running 或 finished 必有 execution_id、request_digest。仅 finished 可开始回执保留期。|选择过期不清理已消费执行，重试链未终结禁止清理。|
+|document_reading_positions、candidate_occurrences|原始 page_id 外键改为 (page_id,document_id,page_index,user_id) → document_pages(id,document_id,page_index,user_id)。候选原始页必有，视觉进度可无 page_id。|已映射页单独校验，禁止跨页索引错配。原偏移区间保持 0 ≤ start < end。|
+|collection_effects|新增 undo_operation_id U?，undo_state 增加 processing、accepted_pending_apply。两种未决状态必须有操作号。同依赖组共享决定。|按成功组锁定窗口，外部耗时不重新计时；已存在的词和关系不撤销。|
+
+M4 初始化先建立用户和跨域选择表，文档扩展在 M5。复合 FK 要求引用目标唯一，CHECK 明确可空分支，实库跑错误租户、错页、NULL、并发和迁移回退。
+
+### 0.5.2 字段补充
+
+- document_pages 要求 text_content 与 text_sha256 同空同有。仅 success 可有文本，扫描成功允许二者为空。failed 必须有非空白 failure_code，其余状态必须为空。服务端复算摘要。
+- import_rows 增加 meanings_snapshot J?。非 NULL 时须为 JSON 数组，definition、part_of_speech 均为 SQL NULL。数组顺序保留，每项仅接受词性和中英文草稿。Service 按预览版本和行版本锁定，按规范中英及词性去重，来源独立保留。多义行的来源以实际来源关联为准，单值 source_id_snapshot 不代表整行。单行内容、来源和结果同事务，重试复用原稳定行键，成功行禁止重写。
+
+### 0.5.3 任务状态与重试
+
+tasks 增加 CHECK ((status IN ('completed','failed','cancelled')) = (ended_at IS NOT NULL))，以及 CHECK (retry_of_snapshot IS NULL OR retry_of_snapshot <> id)。终态同事务记录结束时间并释放执行权。retry_of 可在历史清理时置空，retry_of_snapshot 保留。应用层在同一账户内校验重试父项、任务类型、根操作和有效关系，锁定既有命令与成功项后再决定是否创建后继。
