@@ -74,10 +74,10 @@
 
     <div v-else-if="word && current" class="v1-flashcard" :class="{ 'is-revealed': revealed }">
       <div class="v1-card-topline">
-        <span>{{ current.termSnapshot }} · {{ session.phase === 'review-skipped' ? '复习跳过项' : '当前卡片' }}</span>
+        <span class="studio-step">{{ progress.processed + 1 }} / {{ progress.planned }} · {{ session.phase === 'review-skipped' ? '复习跳过项' : '当前卡片' }}</span>
         <span v-if="revealed" class="v1-card-revealed-label">已翻面</span>
       </div>
-      <h1>{{ word.term }}</h1>
+      <h1 lang="en">{{ word.term }}</h1>
       <div class="v1-card-meta">
         <span>{{ word.partOfSpeech }}</span>
         <span v-for="notebook in current.notebookNamesSnapshot" :key="notebook" class="v1-notebook-tag">{{ notebook }}</span>
@@ -88,8 +88,8 @@
       </div>
 
       <div v-if="!revealed" class="v1-card-front">
-        <p>先回忆词义，再翻面查看释义。翻面前不能提交认识/不认识。</p>
-        <button type="button" class="v1-button v1-button--primary v1-reveal-button" :disabled="!isOwner || Boolean(lostSubmission)" @click="reveal">翻面查看释义</button>
+        <p>回忆这个词的意思，再翻面核对。</p>
+        <button type="button" class="v1-button v1-button--primary v1-reveal-button" :disabled="!isOwner || Boolean(lostSubmission)" @click="reveal">翻面查看释义 <kbd>Space</kbd></button>
       </div>
 
       <div v-else class="v1-card-back">
@@ -112,10 +112,10 @@
           <p v-for="example in activeExamples" :key="example.id">{{ example.sentence }}<br /><span>{{ example.translation }}</span></p>
         </div>
         <div class="v1-feedback-actions">
-          <button type="button" class="v1-button v1-button--danger-ghost" :disabled="!isOwner || savingFeedback" @click="submit('unknown')">不认识</button>
-          <button type="button" class="v1-button v1-button--primary" :disabled="!isOwner || savingFeedback" @click="submit('know')">认识</button>
+          <button type="button" class="v1-button v1-button--danger-ghost" :disabled="!isOwner || savingFeedback" @click="submit('unknown')">不认识<kbd aria-hidden="true" data-key="2"></kbd></button>
+          <button type="button" class="v1-button v1-button--primary" :disabled="!isOwner || savingFeedback" @click="submit('know')">认识<kbd aria-hidden="true" data-key="1"></kbd></button>
         </div>
-        <p class="v1-mock-note">认识 +10 分与连续成功；不认识 −15 分并重置 1 天阶段。独立模拟保存，不伪造服务成功。</p>
+        <p class="v1-mock-note">认识 +10 分，不认识 −15 分并重置为 1 天。反馈仅模拟保存。</p>
       </div>
     </div>
 
@@ -148,7 +148,7 @@
       </details>
     </footer>
 
-    <p class="v1-session-keyhelp">键盘：Space 翻面 · 1 认识 · 2 不认识 · S 跳过 · ← 上一张</p>
+    <p class="v1-session-keyhelp"><kbd>Space</kbd> 翻面　<kbd>1</kbd> 认识　<kbd>2</kbd> 不认识　<kbd>S</kbd> 跳过　<kbd>←</kbd> 上一张</p>
   </section>
 </template>
 

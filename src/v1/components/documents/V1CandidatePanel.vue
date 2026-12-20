@@ -11,6 +11,7 @@
       </div>
     </header>
 
+    <progress class="studio-review-progress" aria-label="候选完成进度" :value="counts.completed" :max="Math.max(1, counts.total)"></progress>
     <div v-if="!readonly && latestUndo" class="v1-candidate-undo">
       <span>已入库，{{ undoSeconds }} 秒内可撤销</span>
       <button type="button" class="v1-text-button" @click="undo">撤销</button>
@@ -71,8 +72,8 @@
       <button type="button" class="v1-text-button" @click="createNotebook">新建</button>
     </div>
 
-    <div v-if="visibleCandidates.length" class="v1-candidate-list">
-      <article v-for="candidate in visibleCandidates" :key="candidate.id" class="v1-candidate-card">
+    <div v-if="visibleCandidates.length" ref="list" class="v1-candidate-list">
+      <article v-for="candidate in visibleCandidates" :key="candidate.id" class="v1-candidate-card" :class="{ 'studio-linked': candidate.id === linkedId }">
         <div class="v1-candidate-card-top">
           <input v-if="!readonly" v-model="selectedIds" type="checkbox" :value="candidate.id" />
           <div class="v1-candidate-term">
@@ -94,7 +95,7 @@
 
         <div class="v1-candidate-occurrences">
           <button
-            v-for="occurrence in candidate.occurrences.slice(0, expandedCandidateId === candidate.id ? 99 : 1)"
+            v-for="occurrence in expandedCandidateId === candidate.id ? candidate.occurrences : candidate.occurrences.slice(0, 1)"
             :key="occurrence.id"
             type="button"
             class="v1-occurrence"
@@ -203,7 +204,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useV1DocumentStore } from '@/v1/stores/documents'
@@ -211,7 +212,7 @@ import { useV1LibraryStore } from '@/v1/stores/library'
 import { candidateLabel } from '@/v1/documents/format'
 import type { V1DocumentCandidate } from '@/v1/documents/types'
 
-const props = defineProps<{ documentId: string; readonly?: boolean }>()
+const props = defineProps<{ documentId: string; readonly?: boolean; activeOccurrence?: string | null }>()
 defineEmits<{ 'focus-occurrence': [candidateId: string, occurrenceId: string] }>()
 
 const store = useV1DocumentStore()
@@ -249,6 +250,16 @@ const visibleCandidates = computed(() =>
     sort: sort.value,
   }),
 )
+const list = ref<HTMLElement>()
+const linkedId = computed(() => props.activeOccurrence
+  ? visibleCandidates.value.find(row => row.occurrences.some(hit => hit.id === props.activeOccurrence))?.id
+  : undefined)
+watch(linkedId, async (id) => {
+  if (!id) return
+  await nextTick()
+  list.value?.querySelector('.studio-linked')?.scrollIntoView({ block: 'nearest' })
+}, { immediate: true })
+
 const allVisibleSelected = computed(
   () => visibleCandidates.value.length > 0 && visibleCandidates.value.every((candidate) => selectedIds.value.includes(candidate.id)),
 )

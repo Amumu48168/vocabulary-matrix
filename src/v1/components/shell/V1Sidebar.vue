@@ -34,17 +34,18 @@
       </el-tooltip>
     </nav>
 
+    <div v-if="!mobile" v-show="!collapsed" id="studio-book-rail"></div>
     <div class="v1-side-bottom">
-      <RouterLink to="/v1/welcome" class="v1-side-tool v1-side-intro">产品介绍 / 登录</RouterLink>
+      <RouterLink to="/v1/welcome" class="v1-side-tool v1-side-intro" title="产品介绍 / 登录"><el-icon v-if="collapsed && !mobile"><InfoFilled /></el-icon><span v-else>产品介绍 / 登录</span></RouterLink>
       <details class="v1-sidebar-preferences">
-        <summary aria-label="侧栏与显示偏好">偏好</summary>
+        <summary aria-label="侧栏与显示偏好" title="偏好"><el-icon v-if="collapsed && !mobile"><Setting /></el-icon><span v-else>偏好</span></summary>
         <V1DisplaySettings />
       <button
         v-if="!mobile"
         type="button"
         class="v1-side-tool"
         :aria-label="collapsed ? '展开侧栏' : '折叠侧栏'"
-        @click="prefs.toggleSidebar()"
+        @click="emit('toggle')"
       >
         <el-icon>
           <Expand v-if="collapsed" />
@@ -64,7 +65,7 @@ import { useRoute } from 'vue-router'
 import {
   Collection,
   Document,
-  Expand,
+  Expand, InfoFilled,
   Fold,
   HomeFilled,
   Notebook,
@@ -72,7 +73,6 @@ import {
   Setting,
 } from '@element-plus/icons-vue'
 import V1DisplaySettings from './V1DisplaySettings.vue'
-import { useV1Preferences } from '@/v1/stores/preferences'
 
 const props = withDefaults(
   defineProps<{
@@ -82,9 +82,8 @@ const props = withDefaults(
   { mobile: false, collapsed: false },
 )
 
-const emit = defineEmits<{ navigate: [] }>()
+const emit = defineEmits<{ navigate: [], toggle: [] }>()
 const route = useRoute()
-const prefs = useV1Preferences()
 
 const collapsed = computed(() => props.collapsed)
 

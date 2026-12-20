@@ -62,9 +62,9 @@
           </template>
         </div>
       </div>
-      <div class="v1-trend-bars" role="img" aria-label="学习趋势柱状图">
-        <div v-for="point in trendPoints" :key="point.day" class="v1-trend-bar-wrap">
-          <div class="v1-trend-bar" :style="{ height: `${barHeight(point.value)}%` }" :title="`${point.day} · ${trendMetricLabel} ${formatMetric(point.value)}`"></div>
+      <div class="v1-trend-bars" :aria-label="trendMetricLabel + '趋势'" role="list" tabindex="0">
+        <div v-for="point in trendPoints" :key="point.day" class="v1-trend-bar-wrap" role="listitem" :aria-label="point.day + ' · ' + formatMetric(point.value)">
+          <div class="studio-plot"><div class="v1-trend-bar" :style="{ height: `${barHeight(point.value)}%` }" :title="`${point.day} · ${trendMetricLabel} ${formatMetric(point.value)}`"></div></div>
           <span>{{ point.day.slice(5) }}</span>
         </div>
       </div>
@@ -78,7 +78,7 @@
           <option v-for="year in availableYears" :key="year" :value="year">{{ year }}</option>
         </select>
       </div>
-      <div class="v1-heatmap" role="img" aria-label="年度学习热力图">
+      <div class="v1-heatmap" tabindex="0" role="img" aria-label="年度学习热力图">
         <button
           v-for="(cell, index) in heatmapCells"
           :key="cell?.day ?? `blank-${index}`"
@@ -173,7 +173,7 @@ function formatMetric(value: number): string {
 }
 
 function barHeight(value: number): number {
-  return Math.max(2, Math.round((value / maxTrend.value) * 100))
+  return (value / maxTrend.value) * 100
 }
 
 function formatDuration(ms: number): string {

@@ -4,17 +4,19 @@
     title="添加词汇"
     width="640px"
     :close-on-click-modal="false"
-    class="v1-dialog"
+    class="v1-dialog studio-add"
+    align-center
+    @opened="termInput?.focus()"
     @update:model-value="(value: boolean) => $emit('update:modelValue', value)"
   >
     <p class="v1-dialog-hint">
-      D2 模拟流程：查询、审核、合并或新建都只在本地内存中发生，不会调用真实词典或后端。
+      本地原型使用模拟词典。输入词汇后可查询，也可直接填写释义。
     </p>
 
     <div class="v1-add-query">
       <label class="v1-form-row">
         <span>词汇</span>
-        <input v-model="queryTerm" placeholder="输入英文词汇，例如 resilient" @keyup.enter="runLookup" />
+        <input ref="termInput" v-model="queryTerm" placeholder="输入英文词汇，例如 resilient" @keyup.enter="runLookup" />
       </label>
       <button type="button" class="v1-button v1-button--secondary" :disabled="lookupState === 'loading'" @click="runLookup">
         {{ lookupState === 'loading' ? '模拟查询中…' : '模拟查询' }}
@@ -127,6 +129,7 @@ const emit = defineEmits<{
 }>()
 
 const store = useV1LibraryStore()
+const termInput = ref<HTMLInputElement>()
 const queryTerm = ref('')
 const lookupState = ref<'idle' | 'loading' | 'success' | 'failed'>('idle')
 const duplicateWord = ref<V1Word | null>(null)

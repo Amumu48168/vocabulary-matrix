@@ -31,12 +31,14 @@
         <tr
           v-for="row in rows"
           :key="row.id"
-          :class="{ 'is-selected': selectedIds.has(row.id) }"
+          :class="{ 'is-selected': selectedIds.has(row.id), 'studio-current': currentId === row.id }"
           tabindex="0"
           :aria-label="`${row.term}，熟练度 ${Math.round(row.score)}%，${row.partOfSpeech || '无词性'}，${row.definition || '待补充释义'}`"
           @click="$emit('open', row)"
-          @keydown.enter.prevent="$emit('open', row)"
-          @keydown.space.prevent="$emit('open', row)"
+          @keydown.up.self.prevent="moveRow($event, -1)"
+          @keydown.down.self.prevent="moveRow($event, 1)"
+          @keydown.enter.self.prevent="$emit('open', row)"
+          @keydown.space.self.prevent="$emit('open', row)"
         >
           <td class="v1-check-cell" @click.stop>
             <input
@@ -48,7 +50,7 @@
             />
           </td>
           <td class="v1-term-cell"><span class="v1-term" :title="row.term">{{ row.term }}</span></td>
-          <td class="v1-score-cell"><span class="v1-a514-percent">{{ Math.round(row.score) }}%</span></td>
+          <td class="v1-score-cell"><span class="studio-meter" aria-hidden="true"><i :style="{width: row.score + '%'}"></i></span><span class="v1-a514-percent">{{ Math.round(row.score) }}%</span></td>
           <td class="v1-pos"><span class="v1-a514-single-preview" :title="row.partOfSpeech">{{ row.partOfSpeech || '—' }}</span></td>
           <td class="v1-definition">
             <span v-if="row.definition" class="v1-a514-single-preview" :title="row.definition">{{ row.definition }}</span>
@@ -66,9 +68,19 @@ import { computed } from 'vue'
 import type { V1VocabularyRow } from '@/v1/types'
 
 const props = defineProps<{
+  currentId?: string
   rows: V1VocabularyRow[]
   selectedIds: Set<string>
 }>()
+
+function moveRow(event: KeyboardEvent, direction: number) {
+  const row = event.currentTarget as HTMLElement
+  const next = direction > 0 ? row.nextElementSibling : row.previousElementSibling
+  if (next instanceof HTMLElement) {
+    next.focus({ preventScroll: true })
+    next.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}
 
 const emit = defineEmits<{
   open: [row: V1VocabularyRow]
