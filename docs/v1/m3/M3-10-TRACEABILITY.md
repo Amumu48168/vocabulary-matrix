@@ -18,11 +18,11 @@
 | NB-002 | AC-NB-002 | P0 | M4-03 | 5 · listNotebookWords | 单词本、关系、排序与双端恢复；FE-V06/07；C02/04 | not_run |
 | NB-003 | AC-NB-003 | P0 | M4-03 | 14 · getVocabularyNotebooks | 单词本、关系、排序与双端恢复；FE-V06/07；C02/04 | not_run |
 | LRN-001 | AC-LRN-001 | P0 | M4-04 | 2 · learningAvailability | 固定学习队列、设备、反馈与异常；FE-V08；C03/05 | not_run |
-| LRN-002 | AC-LRN-002 | P0 | M4-04 | 5 · getCurrentLearningCard | 固定学习队列、设备、反馈与异常；FE-V08；C03/05 | not_run |
+| LRN-002 | AC-LRN-002 | P0 | M4-04 | 6 · getCurrentLearningCard | 固定学习队列、设备、反馈与异常；FE-V08；C03/05 | not_run |
 | LRN-003 | AC-LRN-003 | P0 | M4-04 | 10 · getActiveLearningSession | 固定学习队列、设备、反馈与异常；FE-V08；C03/05 | not_run |
 | LRN-004 | AC-LRN-004 | P0 | M4-04 | 11 · getActiveLearningSession | 固定学习队列、设备、反馈与异常；FE-V08；C03/05 | not_run |
 | LRN-005 | AC-LRN-005 | P0 | M4-04 | 2 · submitLearningFeedback | 固定学习队列、设备、反馈与异常；FE-V08；C03/05 | not_run |
-| LRN-006 | AC-LRN-006 | P0 | M4-04 | 2 · learningAvailability | 固定学习队列、设备、反馈与异常；FE-V08；C03/05 | not_run |
+| LRN-006 | AC-LRN-006 | P0 | M4-04 | 3 · learningAvailability | 固定学习队列、设备、反馈与异常；FE-V08；C03/05 | not_run |
 | MST-001 | AC-MST-001 | P0 | M4-04 | 2 · learningAvailability | 分数、计划、掌握、衰减与历史；FE-V08；C05 | not_run |
 | MST-002 | AC-MST-002 | P0 | M4-04 | 1 · submitLearningFeedback | 分数、计划、掌握、衰减与历史；FE-V08；C05 | not_run |
 | MST-003 | AC-MST-003 | P0 | M4-04 | 1 · submitLearningFeedback | 分数、计划、掌握、衰减与历史；FE-V08；C05 | not_run |
@@ -47,7 +47,7 @@
 | DOC-009 | AC-DOC-009 | P1 | M5-01/02/04 | 1 · listDocuments | 原件、上传、解析、阅读、管理及回收站；FE-V09/10/11；C04/06/07 | not_run |
 | DOC-010 | AC-DOC-010 | P1 | M5-01/02/04 | 7 · listDocuments | 原件、上传、解析、阅读、管理及回收站；FE-V09/10/11；C04/06/07 | not_run |
 | DOC-011 | AC-DOC-011 | P1 | M5-01/02/04 | 3 · listDocuments | 原件、上传、解析、阅读、管理及回收站；FE-V09/10/11；C04/06/07 | not_run |
-| DOC-012 | AC-DOC-012 | P1 | M5-01/02/04 | 37 · listTrashVocabularies | 原件、上传、解析、阅读、管理及回收站；FE-V09/10/11；C04/06/07 | not_run |
+| DOC-012 | AC-DOC-012 | P1 | M5-01/02/04 | 38 · listTrashVocabularies | 原件、上传、解析、阅读、管理及回收站；FE-V09/10/11；C04/06/07 | not_run |
 | DOC-013 | AC-DOC-013 | P1 | M5-01/02/04 | 3 · getDocument | 原件、上传、解析、阅读、管理及回收站；FE-V09/10/11；C04/06/07 | not_run |
 | DOC-014 | AC-DOC-014 | P1 | M5-01/02/04 | 3 · downloadDocument | 原件、上传、解析、阅读、管理及回收站；FE-V09/10/11；C04/06/07 | not_run |
 | DOC-015 | AC-DOC-015 | P1 | M5-01/02/04 | 2 · getReaderManifest | 原件、上传、解析、阅读、管理及回收站；FE-V09/10/11；C04/06/07 | not_run |
@@ -71,7 +71,7 @@
 | SET-003 | AC-SET-003 | P1存储/P2设置 | M4-04/M5-01/M6-02/03 | FE设备/共享交互 | 依赖设置前移，完整偏好、配额和数据交换；FE-V05/13/14；C03/04/06/08/09 | not_run |
 | SET-004 | AC-SET-004 | P1存储/P2设置 | M4-04/M5-01/M6-02/03 | 3 · lookupDictionary | 依赖设置前移，完整偏好、配额和数据交换；FE-V05/13/14；C03/04/06/08/09 | not_run |
 | SET-005 | AC-SET-005 | P1存储/P2设置 | M4-04/M5-01/M6-02/03 | 3 · getDailyGoal | 依赖设置前移，完整偏好、配额和数据交换；FE-V05/13/14；C03/04/06/08/09 | not_run |
-| SET-006 | AC-SET-006 | P1存储/P2设置 | M4-04/M5-01/M6-02/03 | 2 · getSettings | 依赖设置前移，完整偏好、配额和数据交换；FE-V05/13/14；C03/04/06/08/09 | not_run |
+| SET-006 | AC-SET-006 | P1存储/P2设置 | M4-04/M5-01/M6-02/03 | 3 · getSettings | 依赖设置前移，完整偏好、配额和数据交换；FE-V05/13/14；C03/04/06/08/09 | not_run |
 | SET-007 | AC-SET-007 | P1存储/P2设置 | M4-04/M5-01/M6-02/03 | 2 · getStorageQuota | 依赖设置前移，完整偏好、配额和数据交换；FE-V05/13/14；C03/04/06/08/09 | not_run |
 | SET-008 | AC-SET-008 | P1存储/P2设置 | M4-04/M5-01/M6-02/03 | 3 · createExport | 依赖设置前移，完整偏好、配额和数据交换；FE-V05/13/14；C03/04/06/08/09 | not_run |
 | SET-009 | AC-SET-009 | P1存储/P2设置 | M4-04/M5-01/M6-02/03 | 6 · downloadImportTemplate | 依赖设置前移，完整偏好、配额和数据交换；FE-V05/13/14；C03/04/06/08/09 | not_run |
@@ -90,14 +90,14 @@
 | TSK-003 | AC-TSK-003 | P1 | M5-02/M6-02 | 4 · getTask | 持久任务、未读、取消/重试、过期；FE-V12/13；C04/06/07 | not_run |
 | TSK-004 | AC-TSK-004 | P1 | M5-02/M6-02 | 3 · listTasks | 持久任务、未读、取消/重试、过期；FE-V12/13；C04/06/07 | not_run |
 | TSK-005 | AC-TSK-005 | P1 | M5-02/M6-02 | 6 · deleteDocument | 持久任务、未读、取消/重试、过期；FE-V12/13；C04/06/07 | not_run |
-| DAT-001 | AC-DAT-001 | P0；005技术输入 | M4-01/02/03/M5-04/M3-10 | 53 · deleteVocabulary | 版本、归属、快照、恢复及架构契约；FE-V02/07/11/18；C02/03/04/07 | not_run |
-| DAT-002 | AC-DAT-002 | P0；005技术输入 | M4-01/02/03/M5-04/M3-10 | 19 · getSource | 版本、归属、快照、恢复及架构契约；FE-V02/07/11/18；C02/03/04/07 | not_run |
+| DAT-001 | AC-DAT-001 | P0；005技术输入 | M4-01/02/03/M5-04/M3-10 | 55 · deleteVocabulary | 版本、归属、快照、恢复及架构契约；FE-V02/07/11/18；C02/03/04/07 | not_run |
+| DAT-002 | AC-DAT-002 | P0；005技术输入 | M4-01/02/03/M5-04/M3-10 | 21 · getSource | 版本、归属、快照、恢复及架构契约；FE-V02/07/11/18；C02/03/04/07 | not_run |
 | DAT-003 | AC-DAT-003 | P0；005技术输入 | M4-01/02/03/M5-04/M3-10 | 30 · supplementVocabulary | 版本、归属、快照、恢复及架构契约；FE-V02/07/11/18；C02/03/04/07 | not_run |
 | DAT-004 | AC-DAT-004 | P0；005技术输入 | M4-01/02/03/M5-04/M3-10 | 29 · supplementVocabulary | 版本、归属、快照、恢复及架构契约；FE-V02/07/11/18；C02/03/04/07 | not_run |
 | DAT-005 | AC-DAT-005 | M3技术输入 | M4-01/02/03/M5-04/M3-10 | 1 · listVocabularies | 版本、归属、快照、恢复及架构契约；FE-V02/07/11/18；C02/03/04/07 | not_run |
 | UX-001 | AC-UX-001 | P0–P2 | 全阶段 | FE设备/共享交互 | 共享交互、错误保留与批量；FE-V16/17；C03/04/08 | not_run |
 | UX-002 | AC-UX-002 | P0–P2 | 全阶段 | FE设备/共享交互 | 共享交互、错误保留与批量；FE-V16/17；C03/04/08 | not_run |
-| UX-003 | AC-UX-003 | P0–P2 | 全阶段 | 19 · batchDeleteVocabularies | 共享交互、错误保留与批量；FE-V16/17；C03/04/08 | not_run |
+| UX-003 | AC-UX-003 | P0–P2 | 全阶段 | 20 · batchDeleteVocabularies | 共享交互、错误保留与批量；FE-V16/17；C03/04/08 | not_run |
 
 ## P-01–10 专项验收（冻结原件19用例）
 | AC | 实施责任 | 关键测试边界（摘要） | 实际 |
@@ -122,3 +122,18 @@
 | AC-P-10-01 | M4-02 | 最新UX：跨加载/排序保选，筛选清选 | not_run |
 | AC-P-10-02 | M4-02 | 最新UX：列表聚合所有有效释义；首次第一、保存目标、再次进入第一 | not_run |
 P10旧分页/首条摘要断言由获批UX等价/增强替换，不改详情展开；保留完整冻结原验收及变更记录。45项NQ见QUALITY-VALIDATION，14组供应商/18组前端见相应台账。27组BR及IX逐条语义、AC内所有断言尚未全部拆分为可执行测试，不以96行或19行数量称完整覆盖。下一步R1专门按实际原件复核P0原子条款与边界，P1/P2相同责任逐域闭合后才授权对应实施。
+
+## R3 · 2026-12-12
+
+94 项域审保留，不凭格式验证自动关闭。执行 python scripts/m3-contract.py，另运行独立 OAS 验证、TS 生成编译和 ERD 渲染。
+
+|门禁|本轮证据|后续验证|
+|---|---|---|
+|C01/02/03|认证非空、邀请、来源、中文释义、命令与响应形状|真实主体、凭据、重放、权限、PG 约束|
+|C04/07|状态分支、批次计数与阶段、世代竞争模型见 scripts/m3-fence.py|独立决定与 checkpoint、PV-11/12、全损恢复|
+|C05|反馈/翻面与范围反例，算法保持|P01–03、设备接管与保存超时|
+|C06|精确锚点形状与区间参考断言、文档二次确认|原件、实际页映射、Worker、并发撤销、导入多释义|
+|C08/09|独立工具与公开可行性核对|真实 PG、CI、受控供应商验证、许可和预算|
+
+### 2026-12-19 输入复核
+两份 V1.3 DOCX 与 M3-01 SHA256 一致，V1.2 四项最终规则一致。Harness 规范已读，未获旧摘要独立比对。技术约束承接 PostgreSQL、同步 SQLAlchemy、Alembic 与 Service 分层；历史任务指令不改变当前授权。VD-API-03–05 来源链及 VD-API-07–10 发音差异见 API 0.5.4。DB-01–26、真实隔离、首次快照事务与恢复共用服务仍待真实库验收。
