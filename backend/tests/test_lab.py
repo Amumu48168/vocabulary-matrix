@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -10,6 +11,25 @@ from sqlalchemy import text
 from app.db import engine_for
 from app.main import create_app
 from app.schedule import grade,effective
+
+
+def sample_pdf():
+    # Build two text pages with rotated media plus a blank page without external files.
+    stream=b"BT /F1 14 Tf 10 30 Td (orbit) Tj ET"
+    objects=[b"<< /Type /Catalog /Pages 2 0 R >>",
+             b"<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R 5 0 R] >>"]
+    for rotate in (0,90,None):
+        extra=b"" if rotate is None else b"/Rotate %d /Contents 7 0 R"%rotate
+        objects.append(b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] "
+                       b"/Resources << /Font << /F1 6 0 R >> >> "+extra+b" >>")
+    objects.extend([b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+                    b"<< /Length %d >>\nstream\n"%len(stream)+stream+b"\nendstream"])
+    data=b"%PDF-1.4\n"
+    table=b"xref\n0 8\n0000000000 65535 f \n"
+    for i,obj in enumerate(objects,1):
+        table+=b"%010d 00000 n \n"%len(data)
+        data+=b"%d 0 obj\n"%i+obj+b"\nendobj\n"
+    return data+table+b"trailer\n<< /Root 1 0 R /Size 8 >>\nstartxref\n%d\n"%len(data)+b"%%EOF\n"
 
 
 def test_schedule():
@@ -164,6 +184,37 @@ def test_accounts(monkeypatch):
                 await send(a,"entry",word=blank,version=i+2,entry=dict(kind="notes",value="test",extra=category))
             edited=next(w for w in (await state(a))["words"] if w["id"]==blank)
             assert not edited["empty_confirmed"] and len(edited["details"]["notes"])==4
+            file=base64.b64encode(sample_pdf()).decode()
+            await send(a,"importText",422,title="bad.pdf",file="JVBERi0=")
+            preview=await a.post("/lab/pdf",json=dict(file=file))
+            assert preview.json()["body"]=="orbit\forbit\f"
+            pid=(await send(a,"importText",title="real.pdf",file=file,
+                 hits=[dict(term="orbit",lemma="orbit",spans=[[0,5],[6,11]])]))["id"]
+            await send(a,"importText",409,title="copy.pdf",file=file)
+            pages=(await a.get("/lab/text/"+pid)).json()["layout"]
+            assert [len(p["boxes"]) for p in pages]==[5,5,0]
+            assert [p["boxes"][0][-1] for p in pages[:2]]==[0,90]
+            png="/lab/page/"+pid+"/"
+            assert (await a.get(png+"1")).content.startswith(b"\x89PNG")
+            assert (await a.get(png+"3")).status_code==404
+            assert (await b.get(png+"1")).status_code==404
+            assert (await a.get("/lab/original/"+pid)).content==sample_pdf()
+            await send(a,"position",422,doc=pid,page=3)
+            await send(a,"position",doc=pid,page=1,scroll=120)
+            await send(a,"bookmark",doc=pid,page=1,title="Page two")
+            await send(a,"bookmark",409,doc=pid,page=1,title="Duplicate")
+            pdfdoc=(await state(a))["documents"][0]
+            assert pdfdoc["page_index"]==1
+            bid=pdfdoc["bookmarks"][0]["id"]
+            await send(b,"removeBookmark",404,doc=pid,bookmark=bid)
+            await send(a,"renameBookmark",doc=pid,bookmark=bid,title="New")
+            assert (await state(a))["documents"][0]["bookmarks"][0]["name"]=="New"
+            await send(a,"removeBookmark",doc=pid,bookmark=bid)
+            assert not (await state(a))["documents"][0]["bookmarks"]
+            candidate=next(c for c in (await state(a))["candidates"] if c["document"]==pid)
+            await send(a,"review",doc=pid,candidate=candidate["id"],version=1,review="include")
+            source=next(c for c in (await state(a))["candidates"] if c["document"]==pid)
+            assert [(r[0],r[1],r[5]) for r in source["source_positions"]]==[(0,5,0),(0,5,1)]
             await send(a,"start",book=twin,mode="new")
             assert (await state(a))["card"]["word"]==snap["words"][0]["id"]
             assert (await a.post("/lab/logout",json={})).status_code==200

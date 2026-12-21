@@ -4,7 +4,7 @@ from sqlalchemy import DateTime, String, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, mapped_column
 
-REVISION = "0004_documents"
+REVISION = "0006_bookmarks"
 
 
 class Base(DeclarativeBase):

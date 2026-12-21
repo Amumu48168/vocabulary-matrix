@@ -12,7 +12,7 @@ export async function api(path,body,session){
     headers['X-CSRF-Token']=session.csrf
   }
   const res=await fetch('/lab/'+path,{method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,
-    headers,cache:'no-store',signal:AbortSignal.timeout(10000)})
+    headers,cache:'no-store',signal:AbortSignal.timeout(body?.file?45000:10000)})
   if(!res.ok){
     const message=({401:'请检查账户、邀请或密码',403:'会话或操作权限已变化',404:'记录不存在',
       409:'内容重复、无可用词汇或状态已变化',422:'请检查必填内容及长度',429:'操作频繁，请稍后重试'})[res.status]
@@ -63,6 +63,9 @@ export function connect(initial,library,learning,docs){
       if(!current)return false
       return command('entry',{word,version:current.details.revision||1,entry:{kind,item,value,extra}})
     },
+    async previewPdf(file){
+      return (await api('pdf',{file},initial)).body
+    },
     async original(id){
       const r=await fetch('/lab/original/'+id,{headers:{'X-VM-Context':initial.context},cache:'no-store'})
       if(!r.ok)throw Error('原件不可用')
@@ -83,7 +86,7 @@ export function connect(initial,library,learning,docs){
       try{
         await api('command',{action,request:crypto.randomUUID(),...fields},initial)
         const doc=docs.getDocument(fields.doc)
-        if(doc && action==='position')doc.readingPosition.scrollTop=fields.scroll
+        if(doc && action==='position')Object.assign(doc.readingPosition,{scrollTop:fields.scroll,pageIndex:fields.page})
         if(doc && action==='docNote' && opened?.id===fields.doc)opened.note=doc.note=fields.note
         return true
       }catch(e){ElMessage.error(e.message);return false}

@@ -1,5 +1,6 @@
 """Windows single-user integration cluster. Never reuse a temporary or external database."""
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,15 @@ $out=[Security.Cryptography.ProtectedData]::{mode}($stream.ToArray(),$null,'Curr
     shell = Path(os.environ["SystemRoot"])/"System32/WindowsPowerShell/v1.0/powershell.exe"
     return run(shell,"-NoProfile","-NonInteractive","-Command",script,
                input=value,stdout=subprocess.PIPE,env=clean_env()).stdout
+
+
+@contextmanager
+def exclusive(root):
+    import msvcrt
+    with (root/"instance.lock").open("a+b") as lock:
+        lock.seek(0)
+        msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+        yield
 
 
 def main():
@@ -64,6 +74,11 @@ def main():
         meta=json.loads(protect(vault.read_bytes(),True))
         if meta["port"]!=args.port or meta["profile"]!=args.profile:
             raise RuntimeError("Wrong instance or port")
+    with exclusive(root):
+        launch(root,data,vault,bin,env,args,password if args.init else None,None if args.init else meta)
+
+
+def launch(root,data,vault,bin,env,args,password,meta):
     ctl=(bin/"pg_ctl","-D",data,"-w")
     port=free_port()
     run(*ctl,"-l",root/"server.log","-o",

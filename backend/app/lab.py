@@ -60,7 +60,7 @@ class Command(documents.ReadingFields):
     goal: int = Field(default=20,ge=1,le=999)
     enabled: bool = True
     request: UUID
-    action: Literal["entry","importText","read","position","favorite","renameDoc","docNote","manual","review","prefs","editBook","visit","word","book","link","unlink","start","reveal","know","unknown","skip","end","takeover"]
+    action: Literal["entry","importText","read","position","favorite","renameDoc","docNote","bookmark","renameBookmark","removeBookmark","manual","review","prefs","editBook","visit","word","book","link","unlink","start","reveal","know","unknown","skip","end","takeover"]
     term: str = Field(default="",max_length=255)
     pos: str = Field(default='',max_length=80)
     meaning: str = Field(default="",max_length=4096)
@@ -101,7 +101,7 @@ def execute(db, user, cmd):
         require(one(db,"SELECT id FROM lab.book WHERE id=:id",id=cmd.book),404)
     if cmd.action=="entry":
         return entries.change(db,cmd)
-    if cmd.action in ("importText","read","position","favorite","renameDoc","docNote","manual","review"):
+    if cmd.action in ("importText","read","position","favorite","renameDoc","docNote","bookmark","renameBookmark","removeBookmark","manual","review"):
         def create_word(term,meaning,pos,empty):
             return execute(db,user,Command(request=cmd.request,action="word",term=term,
                                            meaning=meaning,pos=pos,empty_confirmed=empty))
@@ -283,11 +283,31 @@ def mount(app,engine):
             return Response(bytes(row.original),media_type="application/octet-stream",
                             headers={"Content-Disposition":"attachment","X-Content-Type-Options":"nosniff"})
 
+    @app.post("/lab/pdf")
+    def preview(body:documents.ReadingFields,request:Request):
+        with engine.begin() as db:
+            authorize(db,request)
+        _,content,_=documents.pdf.parse(body.file)
+        return {"body":content}
+
+    @app.get("/lab/page/{document}/{index}")
+    def page(document:UUID,index:int,request:Request):
+        with engine.begin() as db:
+            user,_=authorize(db,request)
+            row=one(db,"""SELECT original FROM lab.document WHERE id=:d AND kind='pdf'
+                    AND :i BETWEEN 0 AND jsonb_array_length(layout)-1""",d=document,i=index)
+            require(row,404)
+        png=documents.pdf.run_pdf(bytes(row.original),str(index))
+        with engine.begin() as db:
+            current,_=authorize(db,request)
+            require(current.context==user.context,403)
+        return Response(png,media_type="image/png",headers={"X-Content-Type-Options":"nosniff"})
+
     @app.get("/lab/text/{document}")
     def read_text(document:UUID,request:Request):
         with engine.begin() as db:
             user,_=authorize(db,request)
-            row=one(db,"SELECT id,body,note FROM lab.document WHERE id=:d",d=document)
+            row=one(db,"SELECT id,body,note,layout FROM lab.document WHERE id=:d",d=document)
             require(row,404)
             return dict(row,context=user.context)
 
@@ -319,7 +339,7 @@ def mount(app,engine):
 
     @app.post("/lab/command")
     def command(body:Command,request:Request):
-        signature=digest(body.model_dump_json())
+        signature=digest(body.model_dump_json(exclude={k for k in ("page","bookmark") if getattr(body,k) is None}))
         try:
             with engine.begin() as db:
                 user,_=authorize(db,request)

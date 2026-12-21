@@ -5,6 +5,7 @@ export type V1ExtractStatus = 'not-extracted' | 'extracting' | 'success' | 'fail
 export type V1DocumentReviewStatus = 'not-started' | 'reviewing' | 'completed'
 
 export interface V1DocumentPage {
+  layout?: {width:number; height:number; boxes:number[][]}
   index: number
   label: string
   /** 解析后的可读文本；null 表示扫描/无文本页。 */

@@ -66,7 +66,7 @@ def configure(port, password, tickets=None, accounts=None):
                 admin.execute("GRANT INSERT ON lab.session,lab.word,lab.book,lab.membership,lab.study,lab.receipt,lab.event TO lab_api")
                 admin.execute("GRANT DELETE ON lab.membership TO lab_api")
                 admin.execute("GRANT INSERT ON lab.document,lab.candidate,lab.source TO lab_api")
-                admin.execute("GRANT UPDATE(name,last_read,scroll_top,favorite,note,noted) ON lab.document TO lab_api")
+                admin.execute("GRANT UPDATE(name,last_read,scroll_top,page_index,bookmarks,favorite,note,noted) ON lab.document TO lab_api")
                 admin.execute("GRANT UPDATE(term,lemma,pos,meaning,status,updated,version,positions) ON lab.candidate TO lab_api")
                 for alias,ticket in tickets.items():
                     admin.execute("INSERT INTO lab.actor(alias,invite_hash) VALUES(%s,%s)",

@@ -7,7 +7,7 @@
     class="v1-dialog v1-import-dialog"
     @update:model-value="(value: boolean) => $emit('update:modelValue', value)"
   >
-    <p v-if="server" class="v1-dialog-hint">本机测试支持 UTF-8、带 BOM 的 UTF-16 TXT 和粘贴文本，最多 10 份。请只使用合成内容。</p>
+    <p v-if="server" class="v1-dialog-hint">本机测试支持无密码 PDF（扫描页仅浏览）、UTF-8、带 BOM 的 UTF-16 TXT 和粘贴文本，最多 10 份。请只使用合成内容。</p>
     <p v-else class="v1-dialog-hint">
       支持合成 PDF、TXT 与粘贴文本；PDF 仅做模拟页/样例文本层，不宣称真实任意 PDF 解析。最多 10 份混合文件。
     </p>
@@ -18,8 +18,8 @@
 
     <div v-if="mode === 'file'" class="v1-import-file">
       <input ref="fileInput" type="file" multiple accept=".pdf,.txt,text/plain,application/pdf" hidden @change="onFiles" />
-      <button type="button" class="v1-button v1-button--secondary" @click="fileInput?.click()">{{ server ? '选择 TXT' : '选择 PDF / TXT' }}</button>
-      <span v-if="server">TXT 最大 5 MB</span><span v-else>PDF 最大 50MB · TXT 最大 5MB · 密码 PDF 拒绝</span>
+      <button type="button" class="v1-button v1-button--secondary" @click="fileInput?.click()">选择 PDF / TXT</button>
+      <span>PDF 最大 50MB · TXT 最大 5MB · 密码 PDF 拒绝</span>
     </div>
     <div v-else class="v1-import-paste">
       <label class="v1-form-row">
@@ -196,11 +196,15 @@ async function onFiles(event: Event): Promise<void> {
     let encodingSimulated = false
     let identity: string | null = null
     try {
-      if (server && (kind !== 'txt' || file.size > 5*1024*1024)) {
-        error.value = '仅支持不超过 5 MB 的 TXT';continue
+      if (server && file.size > (kind==='pdf'?50:5)*1024*1024) {
+        error.value = '文件过大，PDF 限 50 MB，TXT 限 5 MB';continue
       }
       const buffer = await file.arrayBuffer()
       identity = await hashBytes(buffer)
+      if (server && kind==='pdf') {
+        bytesBase64=bytesToBase64(buffer)
+        text=await server.previewPdf(bytesBase64)
+      }
       if (kind === 'txt') {
         const decoded = detectAndDecodeText(buffer, file.name)
         text = decoded.text
@@ -218,6 +222,10 @@ async function onFiles(event: Event): Promise<void> {
         if (server || buffer.byteLength <= 700_000) bytesBase64 = bytesToBase64(buffer)
       }
     } catch {
+      if (server && kind==='pdf') {
+        error.value=file.name+' 无法解析，请检查密码保护、文件内容或解析资源限制'
+        continue
+      }
       text = kind === 'txt' ? '' : null
     }
     const scenario =
@@ -228,7 +236,7 @@ async function onFiles(event: Event): Promise<void> {
       sizeBytes: file.size,
       text,
       folderId: targetFolderId.value || null,
-      passwordProtected: kind === 'pdf' && /password|protected|加密/.test(lower),
+      passwordProtected: !server && kind === 'pdf' && /password|protected|加密/.test(lower),
       simulateParseFailure: lower.includes('broken'),
       simulateExtractFailure: lower.includes('extract-fail'),
       contentScenario: scenario,
@@ -311,7 +319,7 @@ async function execute(): Promise<void> {
           window.location.assign('/v1/documents/'+item.existingDocumentId+'/reader')
           return
         }
-        if (!input.text || !['ready','duplicate-content'].includes(item.status) || input.kind==='pdf') {
+        if (input.text==null || (!input.text && input.kind!=='pdf') || !['ready','duplicate-content'].includes(item.status)) {
           failed.push(i);continue
         }
         const saved=await server.command('importText',{
