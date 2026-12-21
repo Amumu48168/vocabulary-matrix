@@ -91,13 +91,15 @@
       <p v-if="formError" class="v1-form-error">{{ formError }}</p>
       <template #footer>
         <button type="button" class="v1-button v1-button--ghost" @click="dialogOpen = false">取消</button>
-        <button type="button" class="v1-button v1-button--primary" @click="saveNotebook">保存（模拟）</button>
+        <button type="button" class="v1-button v1-button--primary" @click="saveNotebook">{{ server ? '保存' : '保存（模拟）' }}</button>
       </template>
     </el-dialog>
   </section>
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useV1ChromeStore } from '@/v1/stores/chrome'
@@ -188,9 +190,16 @@ function openEdit(notebook: V1Notebook): void {
   dialogOpen.value = true
 }
 
-function saveNotebook(): void {
+async function saveNotebook(): Promise<void> {
   if (!form.name.trim()) {
     formError.value = '单词本名称不能为空'
+    return
+  }
+  if (server) {
+    const ok = await server.command(editingId.value ? 'editBook' : 'book', { ...form, book: editingId.value || null })
+    if (!ok) { formError.value = '单词本未保存，请检查名称和长度'; return }
+    dialogOpen.value = false
+    ElMessage.success('单词本已保存')
     return
   }
   if (editingId.value) {

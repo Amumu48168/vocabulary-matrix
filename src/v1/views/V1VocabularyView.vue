@@ -81,7 +81,7 @@
     />
 
     <div class="v1-vocabulary-body">
-      <V1StatusState v-if="loading" type="loading" title="正在加载模拟词库" />
+      <V1StatusState v-if="loading" type="loading" :title="server ? '正在加载词库' : '正在加载模拟词库'" />
       <V1StatusState v-else-if="error" type="error" title="词库加载失败" :description="error" @retry="retryLoad" />
       <V1StatusState
         v-else-if="rows.length === 0"
@@ -192,6 +192,8 @@
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -472,6 +474,7 @@ async function startBatch(): Promise<void> {
   batchFrozenTargetName.value = describeTarget(batchTargetNotebook.value)
   batchFrozenInvalidTarget.value = batchSimulateInvalidTarget.value
   batchStage.value = 'running'
+  if (server) { await saveLinks(batchFrozenIds.value); return }
   await new Promise((resolve) => window.setTimeout(resolve, 300))
   const items = batchFrozenIds.value.map((id) =>
     evaluateBatchItem(id, batchFrozenTarget.value, batchFrozenInvalidTarget.value),
@@ -480,7 +483,28 @@ async function startBatch(): Promise<void> {
   batchStage.value = 'result'
 }
 
+async function saveLinks(ids: string[]): Promise<void> {
+  if (!server) return
+  const items: V1BatchItemResult[] = []
+  for (const id of ids) {
+    const word = store.getWord(id)
+    const book = batchFrozenTarget.value
+    const exists = word?.notebookLinks.some(l => !l.removedAt && l.notebookId === book)
+    const ok = !exists && await server.command('link', {word: id, book})
+    items.push({id,term:word?.term ?? id,status:exists?'skipped':ok?'success':'failure',
+      reason:exists?'已在单词本中':ok?'关联已保存':'未保存'})
+  }
+  const previous = batchResult.value?.items ?? []
+  batchResult.value = summarizeItems(previous.length ? previous.map(p=>items.find(i=>i.id===p.id) ?? p) : items)
+  batchStage.value = 'result'
+}
+
 function retryBatch(): void {
+  if (server && batchResult.value) {
+    batchStage.value = 'running'
+    void saveLinks(batchResult.value.items.filter(i=>i.status==='failure').map(i=>i.id))
+    return
+  }
   if (!batchResult.value) return
   const priorItems = batchResult.value.items
   const retried = new Map(

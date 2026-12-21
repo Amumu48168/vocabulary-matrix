@@ -11,7 +11,7 @@
         <button type="button" class="v1-icon-button" :aria-label="leftOpen ? '收起导航' : '展开导航'" :aria-expanded="leftOpen && !focusMode" @click="leftOpen = !leftOpen">☰</button>
         <div class="v1-reader-title">
           <strong :title="doc.displayName">{{ doc.displayName }}</strong>
-          <span :title="doc.originalName">{{ doc.kind === 'pdf' ? '模拟 PDF 页' : '网页阅读' }} · {{ doc.originalName }}</span>
+          <span :title="doc.originalName">{{ doc.kind === 'pdf' ? (server ? 'PDF' : '模拟 PDF 页') : '网页阅读' }} · {{ doc.originalName }}</span>
         </div>
       </div>
 
@@ -68,7 +68,7 @@
       <button type="button" class="v1-text-button" @click="zoomIn">＋</button>
       <button type="button" class="v1-text-button" @click="rotatePages">旋转 ±90°</button>
       <button type="button" class="v1-text-button" @click="rotation = 0">恢复原向</button>
-      <span class="v1-mock-note">合成模拟页；颜色不随深色反转</span>
+      <span class="v1-mock-note">{{ server ? 'PDF 原色显示' : '合成模拟页；颜色不随深色反转' }}</span>
     </div>
 
     <div class="v1-reader-body" :class="{ 'has-left': leftOpen && !focusMode, 'has-candidates': candidateOpen && !focusMode }" :style="{ '--reader-width': `${readingDraft.width}px`, '--reader-font': `${readingDraft.fontSize}px`, '--reader-line': String(readingDraft.lineHeight), '--a514-candidate-width': `${candidateWidth}px` }">
@@ -97,7 +97,7 @@
             <button type="button" @click="jumpToPage(bookmark.pageIndex)">{{ bookmark.name }}</button>
             <div>
               <button v-if="!readonly" type="button" class="v1-text-button" @click="renameBookmark(bookmark.id)">改名</button>
-              <button v-if="!readonly" type="button" class="v1-text-button danger" @click="store.deleteBookmark(doc.id, bookmark.id)">删除</button>
+              <button v-if="!readonly" type="button" class="v1-text-button danger" @click="server ? server.command('removeBookmark',{doc:doc.id,bookmark:bookmark.id}) : store.deleteBookmark(doc.id, bookmark.id)">删除</button>
             </div>
           </article>
           <p v-if="!doc.bookmarks.length" class="v1-empty-detail">暂无书签。</p>
@@ -126,7 +126,10 @@
               <span v-if="!page.text" class="v1-status-badge warning">无文本层 · 不可搜索/选择/提取</span>
               <span v-else-if="page.parseStatus === 'failed'" class="v1-status-badge danger">{{ page.failureReason }}</span>
             </div>
-            <div v-if="page.text" class="v1-read-text" :data-page-index="page.index">
+            <V1PdfPage v-if="server && page.layout" :layout="page.layout" :index="page.index"
+              :document-id="doc.id" :segments="pageSegments(page)" :selected="selectedOccurrenceId"
+              @select="selectOccurrence" />
+            <div v-else-if="page.text" class="v1-read-text" :data-page-index="page.index">
               <template v-for="segment in pageSegments(page)" :key="segment.key">
                 <span
                   v-if="segment.kind === 'empty'"
@@ -151,7 +154,7 @@
           </section>
           <div class="v1-reader-bottom-actions">
             <button type="button" class="v1-text-button" @click="backToStart">回到开头</button>
-            <span class="v1-mock-note">原文不可编辑；改变内容需重新导入。PDF 为模拟页。</span>
+            <span class="v1-mock-note">原文不可编辑；改变内容需重新导入。{{ server ? '' : 'PDF 为模拟页。' }}</span>
           </div>
         </div>
       </main>
@@ -199,6 +202,9 @@
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+import V1PdfPage from '@/v1/components/documents/V1PdfPage.vue'
+const server = useConnection()
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -440,6 +446,10 @@ function saveProgress(): void {
   if (!doc.value || readonly.value || sourceMode.value) return
   // 首页最近文档进入只改变本次阅读起点；未实际交互前不覆盖原保存进度。
   if (homeEntry.value && !homeUserActive.value) return
+  if (server) {
+    void server.mark('position',{doc:doc.value.id,page:currentPage.value,scroll:Math.max(0,Math.round(readerScroll.value?.scrollTop ?? 0))})
+    return
+  }
   store.updateReadingPosition(doc.value.id, {
     pageIndex: currentPage.value,
     textOffset: 0,
@@ -525,6 +535,17 @@ function resetReading(): void {
 
 function addBookmark(): void {
   if (!doc.value) return
+  if (server) {
+    const page=doc.value.pages[currentPage.value]
+    if (!page) return
+    if (doc.value.bookmarks.some(b=>b.pageIndex===page.index)) {
+      ElMessage.info('该位置已有书签')
+      return
+    }
+    const title=page.label+(page.text?' · '+Array.from(page.text.slice(0,60)).slice(0,28).join('').replace(/\s+/g,' ').trim():'')
+    void server.command('bookmark',{doc:doc.value.id,page:page.index,title})
+    return
+  }
   const result = store.addBookmark(doc.value.id, { pageIndex: currentPage.value, textOffset: 0 })
   if (result.result === 'duplicate') ElMessage.info('该位置已有书签')
   else ElMessage.success('已添加书签')
@@ -538,6 +559,10 @@ async function renameBookmark(bookmarkId: string): Promise<void> {
     inputValue: bookmark?.name ?? '',
     inputPattern: /\S+/,
   }).catch(() => null)
+  if (answer && server) {
+    await server.command('renameBookmark',{doc:doc.value.id,bookmark:bookmarkId,title:answer.value})
+    return
+  }
   if (answer) store.updateBookmark(doc.value.id, bookmarkId, answer.value)
 }
 
@@ -572,9 +597,22 @@ function onSelectionChange(): void {
   selectionText.value = text ? (text.length <= 160 ? text : `${text.slice(0, 160)}…`) : ''
 }
 
-function addManual(): void {
+async function addManual(): Promise<void> {
   if (!doc.value || readonly.value || !pendingSelection.value) return
   const pending = pendingSelection.value
+  if (server) {
+    const body=doc.value.sourceText ?? ''
+    const base=doc.value.pages.slice(0,pending.pageIndex).reduce((n,p)=>n+(p.text?.length??0)+1,0)
+    const start=Array.from(body.slice(0,base+pending.startOffset)).length
+    const end=Array.from(body.slice(0,base+pending.endOffset)).length
+    if (await server.command('manual',{doc:doc.value.id,hits:[{term:pending.text,lemma:pending.text.toLowerCase(),spans:[[start,end]]}]})) {
+      selectionText.value=''
+      pendingSelection.value=null
+      window.getSelection()?.removeAllRanges()
+      ElMessage.success('已保存手选位置')
+    }
+    return
+  }
   const candidate = store.addManualCandidate(
     doc.value.id,
     pending.text,
@@ -608,6 +646,13 @@ function scheduleNoteSave(): void {
 function saveNoteNow(): void {
   if (!doc.value || readonly.value) return
   noteStatus.value = 'saving'
+  if (server) {
+    const note=noteDraft.value
+    void server.mark('docNote',{doc:doc.value.id,note}).then(ok=>{
+      if (noteDraft.value===note) {noteStatus.value=ok?'saved':'failed';noteSaveError.value=!ok}
+    })
+    return
+  }
   const result = store.saveNote(doc.value.id, noteDraft.value, { simulateFailure: noteSimulateFailure.value })
   noteSimulateFailure.value = false
   if (result.status === 'failed') {
@@ -635,6 +680,7 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
     return
   }
   if (!readonly.value && (!homeEntry.value || homeUserActive.value)) {
+    if (server) { saveProgress(); return }
     store.updateReadingPosition(doc.value?.id ?? '', { pageIndex: currentPage.value, scrollTop: 0 })
   }
 }
@@ -660,7 +706,8 @@ onMounted(() => {
     candidateOpen.value = false
   }
   readingDraft.value = { ...store.readingProfiles[readingKind.value] }
-  if (!sourceMode.value) store.markDocumentRead(currentDoc.id, readonly.value)
+  if (server && !sourceMode.value && !readonly.value) void server.mark('read',{doc:currentDoc.id})
+  if (!server && !sourceMode.value) store.markDocumentRead(currentDoc.id, readonly.value)
   noteDraft.value = currentDoc.note
   noteStatus.value = doc.value.noteStatus === 'failed' ? 'failed' : doc.value.noteStatus
   const queryPage = Number(route.query.page ?? -1)

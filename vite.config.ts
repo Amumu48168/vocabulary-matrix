@@ -5,8 +5,21 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   plugins: [vue()],
   resolve: {
-    alias: {
-      '@': '/src',
+    alias: [
+      { find: '@', replacement: '/src' },
+      { find: /^element-plus$/, replacement: '/src/element.ts' },
+    ],
+  },
+  // Separate large vendor groups before esbuild minification.
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          framework: ['vue', 'vue-router', 'pinia'],
+          icons: ['@element-plus/icons-vue'],
+          controls: ['element-plus/es/components/select/index.mjs', 'element-plus/es/components/dialog/index.mjs'],
+        },
+      },
     },
   },
   server: {

@@ -126,7 +126,7 @@ function notionName(notebookNames: string[]): string[] {
 export const useV1LearningStore = defineStore('v1-learning', () => {
   const accountId = getActiveAccountId()
   const library = useV1LibraryStore()
-  const stored = ref<V1LearningStoredState>(readStoredState() ?? defaultState())
+  const stored = ref<V1LearningStoredState>(import.meta.env.MODE === 'a514' ? defaultState() : readStoredState() ?? defaultState())
   const currentDeviceId = ref(deviceId())
   const initialized = ref(false)
   const storageError = ref(false)
@@ -160,7 +160,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
   }
 
   function persist(): boolean {
-    if (!canWriteAccountScope(accountId)) return false
+    if (import.meta.env.MODE === 'a514' || !canWriteAccountScope(accountId)) return false
     try {
       localStorage.setItem(accountStorageKey(STORAGE_KEY, accountId), JSON.stringify(stored.value))
       storageError.value = false
@@ -185,7 +185,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
 
   /** 统一主动衰减刷新入口；不生成反馈事件，也不改写历史时间。 */
   function reconcileDecay(atMs = nowMs()): void {
-    if (!canWriteAccountScope(accountId)) return
+    if (import.meta.env.MODE === 'a514' || !canWriteAccountScope(accountId)) return
     let changed = false
     for (const state of Object.values(stored.value.wordStates)) {
       if (state.mastered || !state.initialized || state.pausedAt) continue
@@ -210,7 +210,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
   }
 
   function initialize(): void {
-    if (initialized.value) return
+    if (import.meta.env.MODE === 'a514' || initialized.value) return
     initialized.value = true
     currentDay.value = today()
     if (!lifecycleRegistered) {
@@ -247,7 +247,7 @@ export const useV1LearningStore = defineStore('v1-learning', () => {
   }
 
   function resetAll(): void {
-    if (!canWriteAccountScope(accountId)) return
+    if (import.meta.env.MODE === 'a514' || !canWriteAccountScope(accountId)) return
     stored.value = defaultState()
     initialized.value = false
     currentDay.value = today()

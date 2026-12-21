@@ -49,6 +49,7 @@ function occurrenceAt(
   start: number,
   end: number,
   idSeed: string,
+  positionsOnly = false,
 ): V1CandidateOccurrence {
   return {
     id: `${idSeed}-${page.index}-${start}`,
@@ -56,8 +57,8 @@ function occurrenceAt(
     pageLabel: page.label,
     startOffset: start,
     endOffset: end,
-    sentence: sentenceAround(text, start, end),
-    excerpt: excerptAround(text, start, end),
+    sentence: positionsOnly ? "" : sentenceAround(text, start, end),
+    excerpt: positionsOnly ? "" : excerptAround(text, start, end),
   }
 }
 
@@ -76,6 +77,7 @@ function isProperNoun(text: string, start: number, token: string): boolean {
 export function extractCandidateHits(
   pages: V1DocumentPage[],
   config: V1ExtractionConfig,
+  includeUnknown = false,
 ): V1ExtractionHit[] {
   const grouped = new Map<string, V1ExtractionHit>()
   const phraseRanges = new Map<number, Array<[number, number]>>()
@@ -93,9 +95,9 @@ export function extractCandidateHits(
   ): void => {
     const key = `${lemma.toLowerCase()}::${term.toLowerCase()}`
     const existing = grouped.get(key)
-    const occurrence = occurrenceAt(page, text, start, end, `occ-${lemma.toLowerCase()}`)
+    const occurrence = occurrenceAt(page, text, start, end, `occ-${lemma.toLowerCase()}`, includeUnknown)
     if (existing) {
-      if (!existing.occurrences.some((item) => item.pageIndex === occurrence.pageIndex && item.startOffset === occurrence.startOffset)) {
+      if (includeUnknown || !existing.occurrences.some((item) => item.pageIndex === occurrence.pageIndex && item.startOffset === occurrence.startOffset)) {
         existing.occurrences.push(occurrence)
       }
       return
@@ -152,6 +154,10 @@ export function extractCandidateHits(
         ? V1_INFLECTIONS[normalized] ?? normalized
         : normalized
       const entry = V1_LEXICON[lemma]
+      if (!entry && includeUnknown && original.length<=255) {
+        addHit(page,text,original,lemma,'','','',start,end)
+        continue
+      }
       if (!entry) continue
       addHit(
         page,

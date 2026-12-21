@@ -23,11 +23,13 @@
       <V1Sidebar mobile @navigate="mobileNavOpen = false" />
     </el-drawer>
 
-    <V1TaskDrawer v-model="taskDrawerOpen" />
+    <V1TaskDrawer v-if="!server" v-model="taskDrawerOpen" />
   </div>
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useV1Preferences } from '@/v1/stores/preferences'

@@ -17,6 +17,8 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+backend/lab-dist/
+backend/a514-dist/
 
 # Python virtual environments
 .venv/

@@ -133,6 +133,8 @@
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -235,6 +237,7 @@ function formatTime(value: string, timeZoneSnapshot: string): string {
 }
 
 function formatDuration(ms: number): string {
+  if (server) return '暂未接入'
   const minutes = Math.floor(ms / 60000)
   if (minutes < 60) return `${minutes} 分钟`
   return `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`
@@ -284,6 +287,7 @@ function loadMore(): void {
 
 function endSelected(): void {
   if (!selectedSession.value) return
+  if (server) { void server.study('end', selectedSession.value.id); return }
   learning.endSession(selectedSession.value.id, 'ended-by-user')
   ElMessage.success('会话已提前结束')
 }

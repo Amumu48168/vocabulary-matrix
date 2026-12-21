@@ -515,7 +515,7 @@ html[data-v1-active]:not([data-v1-theme="dark"]) .v1-flashcard .v1-card-back { f
 html[data-v1-active]:not([data-v1-theme="dark"]) .v1-feedback-actions { display:flex;justify-content:center;gap:12px;flex-wrap:wrap }
 html[data-v1-active]:not([data-v1-theme="dark"]) .v1-feedback-actions button { min-width:140px }
 html[data-v1-active]:not([data-v1-theme="dark"]) .v1-trend-bars { height:150px;display:flex;align-items:flex-end;gap:10px;padding:15px 5px }
-html[data-v1-active]:not([data-v1-theme="dark"]) .v1-trend-bars div { flex:1;text-align:center;font-size:11px;color:var(--muted) }
+html[data-v1-active]:not([data-v1-theme="dark"]) .v1-trend-bars > .v1-trend-bar-wrap { flex:1;text-align:center;font-size:11px;color:var(--muted) }
 html[data-v1-active]:not([data-v1-theme="dark"]) .v1-heatmap { display:grid;grid-template-rows:repeat(7,9px);grid-auto-flow:column;gap:3px;overflow:auto;padding:8px 0 }
 html[data-v1-active]:not([data-v1-theme="dark"]) .v1-doc-layout,
 html[data-v1-active]:not([data-v1-theme="dark"]) .v1-settings-layout { display:grid;grid-template-columns:170px minmax(0,1fr);gap:15px;min-height:100% }
@@ -968,3 +968,16 @@ html[data-v1-active] .v1-a514-data-dialog .el-dialog__body {
   overscroll-behavior:contain;
 }
 html[data-v1-active] .v1-a514-data-content .v1-data-history button span {overflow-wrap:anywhere;}
+
+/* Keep the day label outside the linear value scale. */
+.v1-trend-scale { flex:1; min-height:0; width:100%; display:flex; align-items:flex-end; justify-content:center }
+.v1-trend-scale > .v1-trend-bar { flex:none; min-height:0 }
+html[data-v1-active] .el-dialog.v1-dialog.v1-add-entry {
+  display:flex; flex-direction:column; margin:4vh auto;
+  max-height:92vh; max-height:92dvh; max-width:calc(100vw - 24px);
+}
+html[data-v1-active]:not([data-v1-theme="dark"]) .el-dialog.v1-dialog.v1-add-entry {
+  background:rgba(255,255,255,.95) !important;
+}
+.v1-add-entry .el-dialog__body { overflow-y:auto; min-height:0; overscroll-behavior:contain }
+.v1-add-entry .el-dialog__footer { flex:none; margin-top:8px }

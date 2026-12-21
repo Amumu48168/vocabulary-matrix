@@ -264,8 +264,8 @@ function seedWords(): V1Word[] {
 
 export const useV1LibraryStore = defineStore('v1-library', () => {
   const accountId = getActiveAccountId()
-  const disk = readLibraryDisk()
-  const seededAccount = accountIsSeeded()
+  const disk = import.meta.env.MODE === 'a514' ? null : readLibraryDisk()
+  const seededAccount = import.meta.env.MODE !== 'a514' && accountIsSeeded()
   const words = ref<V1Word[]>(disk?.words ?? (seededAccount ? seedWords() : []))
   const notebooks = ref<V1Notebook[]>(disk?.notebooks ?? (seededAccount ? seedAllNotebooks() : []))
   const version = ref(0)

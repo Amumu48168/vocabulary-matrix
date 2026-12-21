@@ -214,7 +214,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   const accountId = getActiveAccountId()
   const library = useV1LibraryStore()
   const learning = useV1LearningStore()
-  const disk = readDisk()
+  const disk = import.meta.env.MODE === 'a514' ? null : readDisk()
   const folders = ref<V1DocumentFolder[]>(disk?.folders ?? [])
   const documents = ref<V1Document[]>(disk?.documents ?? [])
   const candidates = ref<V1DocumentCandidate[]>(disk?.candidates ?? [])
@@ -241,7 +241,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   }
 
   function persist(): boolean {
-    if (!canWriteAccountScope(accountId)) return false
+    if (import.meta.env.MODE === 'a514' || !canWriteAccountScope(accountId)) return false
     try {
       localStorage.setItem(
         accountStorageKey(STORAGE_KEY, accountId),
@@ -316,7 +316,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
   function seedAll(): void {
     if (seeded) return
     seeded = true
-    if (!accountIsSeeded()) return
+    if (import.meta.env.MODE === 'a514' || !accountIsSeeded()) return
     if (folders.value.length || documents.value.length) return
     folders.value = V1_DOC_FOLDERS.map((folder, index) => ({
       id: folder.id,
@@ -764,7 +764,7 @@ export const useV1DocumentStore = defineStore('v1-documents', () => {
       if (input.kind === 'txt' && input.sizeBytes > TXT_MAX_BYTES) {
         return { ...base, status: 'invalid', reason: 'TXT 不能超过 5MB' }
       }
-      if (input.kind === 'paste' && (input.text?.length ?? 0) > PASTE_MAX_CHARS) {
+      if (input.kind === 'paste' && (input.text ? Array.from(input.text).length : 0) > PASTE_MAX_CHARS) {
         return { ...base, status: 'invalid', reason: '粘贴文本不能超过 10 万字符' }
       }
       if (input.kind === 'paste' && !input.text?.trim()) {

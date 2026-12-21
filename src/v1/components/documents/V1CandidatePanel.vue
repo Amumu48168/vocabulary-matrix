@@ -203,6 +203,8 @@
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -322,6 +324,11 @@ async function createNotebook(): Promise<void> {
     inputPattern: /\S+/,
   }).catch(() => null)
   if (!answer) return
+  if (server) {
+    const ids=new Set(library.activeNotebooks.map(n=>n.id))
+    if (await server.command('book',{name:answer.value})) selectedNotebookId.value=library.activeNotebooks.find(n=>!ids.has(n.id))?.id ?? ''
+    return
+  }
   const created = library.createNotebook({
     name: answer.value,
     description: '来自文档候选审核（模拟）',
@@ -332,13 +339,20 @@ async function createNotebook(): Promise<void> {
 }
 
 async function include(candidate: V1DocumentCandidate): Promise<void> {
-  if (!candidate.definition.trim()) {
+  if (!candidate.definition.trim() && (!server || collectionState(candidate)!=='active')) {
     const confirmed = await ElMessageBox.confirm(
       '该候选没有有效释义。可保存为“待补充、不可学习”的词汇，继续吗？',
       '空释义确认',
       { confirmButtonText: '仍然入库', cancelButtonText: '取消', type: 'warning' },
     ).catch(() => null)
     if (!confirmed) return
+  }
+  if (server) {
+    if (await server.review(candidate.id,'include',{book:selectedNotebookId.value||null,empty_confirmed:!candidate.definition.trim()})) {
+      selectedIds.value=selectedIds.value.filter(id=>id!==candidate.id)
+      batchMessage.value='已保存来源和词汇关联'
+    }
+    return
   }
   const result = store.addCandidateToLibrary(candidate.id, {
     notebookIds: notebookOptions(),
@@ -374,7 +388,21 @@ function summarizeBatch(results: Array<{ candidateId?: string; status: string; r
   return `本批 ${results.length} 项：成功 ${success}，失败/待处理 ${failed}，跳过 ${skipped}`
 }
 
+async function reviewSelected(action:string): Promise<void> {
+  if (!server) return
+  const failed:string[]=[]
+  const selected=[...selectedIds.value]
+  const book=selectedNotebookId.value||null
+  for (const id of selected) {
+    const c=store.getCandidate(id)
+    if (!c || (action==='include' && !c.definition.trim() && collectionState(c)!=='active') ||
+        !await server.review(id,action,{book})) failed.push(id)
+  }
+  selectedIds.value=failed
+  batchMessage.value='已处理 '+(selected.length-failed.length)+' 项，保留 '+failed.length+' 项待核对'
+}
 function batchInclude(): void {
+  if (server) {void reviewSelected('include');return}
   const frozen = [...selectedIds.value]
   selectedIds.value = []
   const results = store.batchAddCandidates(frozen, { notebookIds: notebookOptions() })
@@ -383,6 +411,7 @@ function batchInclude(): void {
 }
 
 function batchIgnore(): void {
+  if (server) {void reviewSelected('ignore');return}
   const frozen = [...selectedIds.value]
   selectedIds.value = []
   const results = store.batchIgnoreCandidates(frozen)
@@ -390,6 +419,7 @@ function batchIgnore(): void {
 }
 
 function batchRestore(): void {
+  if (server) {void reviewSelected('restore');return}
   const frozen = [...selectedIds.value]
   selectedIds.value = []
   const results = store.batchRestorePending(frozen)
@@ -405,10 +435,12 @@ function batchRetry(): void {
 }
 
 function ignore(candidate: V1DocumentCandidate): void {
+  if (server) {void server.review(candidate.id,'ignore');return}
   store.setCandidateStatus(candidate.id, 'ignored')
 }
 
 function restorePending(candidate: V1DocumentCandidate): void {
+  if (server) {void server.review(candidate.id,'restore');return}
   store.setCandidateStatus(candidate.id, 'pending')
 }
 
@@ -428,12 +460,19 @@ function startEdit(candidate: V1DocumentCandidate): void {
 }
 
 function saveEdit(candidateId: string): void {
+  if (server) {
+    const {term,lemma,partOfSpeech,definition}=editForm.value
+    void server.review(candidateId,'edit',{term,lemma,pos:partOfSpeech,meaning:definition})
+      .then(ok=>{if(ok)editingId.value=''})
+    return
+  }
   const result = store.updateCandidate(candidateId, editForm.value)
   if (result.result === 'invalid') ElMessage.warning(result.reason ?? '保存失败')
   else editingId.value = ''
 }
 
 function lookup(candidate: V1DocumentCandidate): void {
+  if(server){ElMessage.info('词典服务暂未接入，请手动填写');return}
   const state = store.lookupCandidate(candidate.id)
   if (state === 'failed') ElMessage.warning('模拟查询失败，候选与人工内容保留')
   else if (state === 'unknown') ElMessage.info('模拟词典无结果，可人工补充释义')
@@ -451,6 +490,11 @@ function openExistingPicker(candidate: V1DocumentCandidate): void {
 }
 
 function linkExisting(wordId: string): void {
+  if(server){
+    void server.review(pickerCandidateId.value,'link',{word:wordId,book:selectedNotebookId.value||null})
+      .then(ok=>{if(ok)existingPickerOpen.value=false})
+    return
+  }
   const result = store.linkCandidateToExisting(pickerCandidateId.value, wordId, { notebookIds: notebookOptions() })
   batchMessage.value = result.reason
   existingPickerOpen.value = false

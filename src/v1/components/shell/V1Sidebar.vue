@@ -53,12 +53,14 @@
         <span v-if="!collapsed" class="v1-side-tool-label">折叠侧栏</span>
       </button>
       </details>
-      <p v-if="!collapsed || mobile" class="v1-side-note">原型 · 合成数据</p>
+      <p v-if="!collapsed || mobile" class="v1-side-note">{{ server ? '本机联调 · 合成数据' : '原型 · 合成数据' }}</p>
     </div>
   </aside>
 </template>
 
 <script setup lang="ts">
+import { useConnection } from '@/v1/api/connection'
+const server = useConnection()
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import {
